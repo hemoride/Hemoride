@@ -70,47 +70,109 @@ ssh pi@192.168.178.71 "cd fhem-homedash && sudo bash install.sh"
    sudo chown -R fhem: /opt/fhem/www/homedash
    ```
 
-## Weg D: Direkt von GitHub (empfohlen für Updates)
+## Weg D: Direkt von GitHub mit Deploy Key (empfohlen für Updates)
 
 Das Projekt liegt im privaten Repository **github.com/hemoride/Hemoride**.
-Der Pi kann es sich dort selbst holen. Updates sind dann ein einziger Befehl.
-Weil das Repository privat ist, bekommt der Pi einmalig einen eigenen **Schlüssel nur zum Lesen** („Deploy Key“).
+Der Pi holt es sich dort selbst. Weil das Repository privat ist, bekommt der Pi einmalig einen
+eigenen **Schlüssel nur zum Lesen** („Deploy Key“). Dauer: ca. 10 Minuten. Danach ist jedes Update ein einziger Befehl.
 
-**Einmalig einrichten** (im Terminal auf dem Pi, z.B. per SSH):
+### Schritt 0: Terminal auf dem Pi öffnen
+
+Alle Befehle werden **auf dem Pi** eingegeben, am einfachsten per SSH:
+
+- **Windows-PC:** PowerShell öffnen → `ssh pi@192.168.178.71`
+- **Mac:** Programm „Terminal“ → `ssh pi@192.168.178.71`
+- **iPhone/iPad:** App **Termius** → neuer Host `192.168.178.71`, Benutzer und Passwort des Pi
+
+`pi` ist der Benutzername auf dem Pi. Bei neueren Raspberry-Pi-OS-Versionen hast du ihn bei der Einrichtung selbst gewählt.
+Bei der ersten Verbindung kommt „Are you sure you want to continue connecting?“ → `yes`.
+
+### Schritt 1: Prüfen, ob git installiert ist
 
 ```bash
-# 1. Schlüssel für den Pi erzeugen
-ssh-keygen -t ed25519 -f ~/.ssh/hemoride -N "" -C "raspberrypi-hemoride"
-cat ~/.ssh/hemoride.pub        # diese Zeile kopieren
+git --version
 ```
 
-2. Auf github.com: Repository **Hemoride** → **Settings** → **Deploy keys** → **Add deploy key**
-   → Titel „Raspberry Pi“, die kopierte Zeile einfügen, **„Allow write access“ NICHT anhaken** → **Add key**
+Kommt „command not found“:
 
 ```bash
-# 3. Dem Pi sagen, welcher Schlüssel für GitHub gilt
+sudo apt update && sudo apt install -y git
+```
+
+### Schritt 2: Schlüssel erzeugen
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/hemoride -N "" -C "raspberrypi-hemoride"
+cat ~/.ssh/hemoride.pub
+```
+
+Der zweite Befehl gibt **eine lange Zeile** aus (`ssh-ed25519 AAAA… raspberrypi-hemoride`). Komplett kopieren:
+PowerShell: markieren + Rechtsklick · Mac: markieren + ⌘C · Termius: lange drücken → Copy.
+
+Das ist nur der **öffentliche** Teil. Der geheime Teil (`~/.ssh/hemoride` ohne `.pub`) bleibt auf dem Pi und wird nie weitergegeben.
+
+### Schritt 3: Schlüssel bei GitHub hinterlegen
+
+1. github.com → Repository **Hemoride** öffnen
+2. Oben **Settings** → links **Deploy keys** → **Add deploy key**
+3. **Title:** `Raspberry Pi`
+4. **Key:** die kopierte Zeile einfügen
+5. **„Allow write access“ NICHT anhaken** (der Pi soll nur lesen)
+6. **Add key**
+
+### Schritt 4: Dem Pi sagen, welchen Schlüssel er für GitHub nimmt
+
+Alle Zeilen zusammen kopieren und einfügen:
+
+```bash
 cat >> ~/.ssh/config <<'CFG'
 Host github-hemoride
   HostName github.com
   User git
   IdentityFile ~/.ssh/hemoride
 CFG
+chmod 600 ~/.ssh/config
+```
 
-# 4. Projekt holen und installieren
+### Schritt 5: Verbindung testen
+
+```bash
+ssh -T github-hemoride
+```
+
+Erste Verbindung → „Are you sure…?“ → `yes`. Richtig ist diese Antwort:
+
+```
+Hi hemoride/Hemoride! You've successfully authenticated, but GitHub does not provide shell access.
+```
+
+„does not provide shell access“ ist normal und kein Fehler.
+
+### Schritt 6: Projekt holen und installieren
+
+```bash
 git clone git@github-hemoride:hemoride/Hemoride.git ~/Hemoride
 cd ~/Hemoride && sudo bash install.sh
 ```
 
-(Bei der ersten Verbindung fragt SSH „Are you sure you want to continue connecting?“ → `yes` eingeben.
-Fehlt git: `sudo apt install git`)
+Am Ende zeigt das Skript die Adresse des Dashboards an.
 
-**Jedes Update danach:**
+### Ab jetzt: jedes Update
 
 ```bash
 cd ~/Hemoride && git pull && sudo bash install.sh
 ```
 
-Danach auf dem iPad neu laden (siehe „Später: neue Version einspielen“).
+Danach die Seite auf dem iPad neu laden (siehe „Später: neue Version einspielen“).
+
+### Falls etwas hakt
+
+| Meldung | Lösung |
+|---|---|
+| `Permission denied (publickey)` bei Schritt 5 | Schlüssel bei GitHub fehlt oder ist unvollständig. Schritt 3 wiederholen, die ganze Zeile von `ssh-ed25519` bis zum Ende einfügen. |
+| `Key is already in use` bei GitHub | Schlüssel steckt schon in einem anderen Repository. In Schritt 2 einen anderen Namen nehmen (z.B. `hemoride2`) und ihn in Schritt 4 auch ändern. |
+| `could not resolve hostname github-hemoride` | Schritt 4 hat nicht geklappt. Prüfen mit `cat ~/.ssh/config` – die Zeilen müssen dort stehen. |
+| `destination path already exists` bei Schritt 6 | Das Projekt ist schon da – dann reicht der Update-Befehl. |
 
 ## Ohne install.sh: die gleichen Befehle von Hand
 

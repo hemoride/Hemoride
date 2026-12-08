@@ -17,7 +17,15 @@ Details zu den großen Schritten: [FAHRPLAN.md](FAHRPLAN.md) · Installation: [I
       (README, Abschnitt 2c)
 - [ ] 👤 Screenshot der Ausgabe von `list genericDeviceType=.+` aus der FHEM-Befehlszeile schicken
 - [ ] 👤 Entscheiden: iPad an der Wand **quer** oder **hochkant**?
-- [ ] 👤 Optional: Pi direkt mit GitHub verbinden, damit Updates per `git pull` gehen (INSTALLATION.md, Weg D)
+- [ ] 👤 **Deploy Key auf dem Pi einrichten**, damit Updates per `git pull` gehen
+      (ausführliche Anleitung: INSTALLATION.md → „Weg D“)
+  - [ ] Schritt 0: per SSH auf den Pi verbinden (`ssh pi@192.168.178.71`)
+  - [ ] Schritt 1: git vorhanden? (`git --version`, sonst `sudo apt install -y git`)
+  - [ ] Schritt 2: Schlüssel erzeugen und die `.pub`-Zeile kopieren
+  - [ ] Schritt 3: bei GitHub → Hemoride → Settings → Deploy keys eintragen (ohne Schreibrecht)
+  - [ ] Schritt 4: `~/.ssh/config` ergänzen
+  - [ ] Schritt 5: Test `ssh -T github-hemoride` → „Hi hemoride/Hemoride!“
+  - [ ] Schritt 6: `git clone …` und `sudo bash install.sh`
 
 ## 🤖 Danach (von Claude, sobald die Infos da sind)
 
