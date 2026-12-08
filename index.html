@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Zuhause">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#1b1420">
+<title>Zuhause – FHEM Dashboard</title>
+<meta name="claude:search" content="Ein Smart-Home-Dashboard für FHEM im Stil einer iOS-Home-App, optimiert für ein iPad an der Wand: durchscheinende, abgerundete Kacheln für Licht, Steckdosen, Rollos, Thermostate und Sensoren auf einem Farbverlauf-Hintergrund, nach Räumen gruppiert. Antippen schaltet Geräte, langes Drücken öffnet große Schieberegler. Ohne FHEM-Verbindung läuft es im Demo-Modus.">
+<style>
+/*
+VOICE   ruhig, hochwertig, wie eine Home-App auf dem Tablet an der Wand
+IDEA    Glas-Kacheln auf Abendhimmel-Wallpaper, Geräte als Kacheln je Raum
+PICTURE das Kachelraster selbst; Detail-Sheet mit großem Pillen-Regler
+COLOUR  dunkler Verlaufs-Hintergrund, weiße aktive Kacheln, Akzent je Gerätetyp
+TYPE    System-UI, 4 Größen; LAYOUT: iPad quer 4 Spalten, hochkant 3, Telefon 2
+Ziel: iPad Air 1 / Safari iOS 12 – daher kein flex-gap, kein inset, kein clamp(), kein ?? im JS.
+*/
+:root{
+  --wall:radial-gradient(120% 80% at 15% 0%,#c2573a 0%,transparent 55%),radial-gradient(90% 70% at 100% 30%,#5b2a86 0%,transparent 60%),radial-gradient(120% 90% at 50% 110%,#0d3b66 0%,transparent 60%),#1b1420;
+  --tile:rgba(28,28,32,.52);--tile-on:rgba(255,255,255,.9);--line:rgba(255,255,255,.14);
+  --ink:#fff;--ink2:rgba(255,255,255,.62);--ink-on:#111;--ink2-on:#6e6e73;
+  --blur:blur(22px) saturate(160%);
+}
+body.w-morgen{--wall:radial-gradient(120% 80% at 10% 0%,#f0a35e 0%,transparent 55%),radial-gradient(90% 80% at 100% 20%,#e96f8f 0%,transparent 60%),radial-gradient(120% 90% at 50% 115%,#3a6ea5 0%,transparent 60%),#3b2f4a}
+body.w-nacht{--wall:radial-gradient(100% 70% at 20% 0%,#1f3b73 0%,transparent 60%),radial-gradient(100% 80% at 100% 100%,#0f5257 0%,transparent 60%),#0a0d16}
+body.w-wald{--wall:radial-gradient(110% 80% at 0% 0%,#5f8d4e 0%,transparent 55%),radial-gradient(100% 80% at 100% 100%,#1e5f74 0%,transparent 60%),#10201a}
+body.lite{--blur:none;--tile:rgba(36,36,42,.86)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+html{background:#1b1420;-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;color:var(--ink);overflow-x:hidden;
+  font:16px/1.35 -apple-system,BlinkMacSystemFont,"Helvetica Neue","Inter","Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+/* iOS kennt kein background-attachment:fixed -> fester Hintergrund-Layer */
+body:before{content:"";position:fixed;top:0;right:0;bottom:0;left:0;z-index:-1;background:var(--wall)}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;touch-action:manipulation}
+.wrap{max-width:1240px;margin:0 auto;padding:18px 16px 40px;padding-top:calc(env(safe-area-inset-top) + 18px);padding-bottom:calc(env(safe-area-inset-bottom) + 40px)}
+header{display:-webkit-box;display:flex;align-items:center;margin-bottom:14px}
+header>*+*{margin-left:12px}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:700;letter-spacing:-.02em;flex:1}
+.clock{font-size:15px;color:var(--ink2);font-variant-numeric:tabular-nums;text-align:right;line-height:1.25}
+.clock b{display:block;color:#fff;font-size:20px;font-weight:600}
+.dot{width:9px;height:9px;border-radius:50%;background:#30d158;box-shadow:0 0 0 3px rgba(48,209,88,.25);flex:none}
+.dot.off{background:#ff453a;box-shadow:0 0 0 3px rgba(255,69,58,.25)}.dot.demo{background:#ff9f0a;box-shadow:0 0 0 3px rgba(255,159,10,.25)}
+.round{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--tile);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);flex:none}
+.round svg{width:22px;height:22px}
+.banner{display:none;align-items:center;padding:10px 14px;border-radius:14px;margin-bottom:14px;background:rgba(255,159,10,.18);border:1px solid rgba(255,159,10,.4);font-size:14px}
+.banner.show{display:flex}.banner span{flex:1;margin-right:10px}.banner button{background:rgba(255,255,255,.16);padding:8px 12px;border-radius:10px;font-weight:600;font-size:14px;flex:none}
+.chips,.rooms{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 0 4px}
+.chips::-webkit-scrollbar,.rooms::-webkit-scrollbar{display:none}
+.chips>*+*,.rooms>*+*{margin-left:10px}
+.chip{flex:none;display:flex;align-items:center;padding:10px 16px 10px 12px;border-radius:999px;background:var(--tile);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);text-align:left;min-height:52px}
+.chip i{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--c);margin-right:10px;flex:none}
+.chip i svg{width:18px;height:18px}
+.chip b{display:block;font-size:14px;font-weight:600}.chip small{display:block;font-size:13px;color:var(--ink2)}
+.chip.sel{background:var(--tile-on);color:var(--ink-on)}.chip.sel small{color:var(--ink2-on)}
+.rooms{margin-top:12px}
+.room{flex:none;padding:9px 16px;border-radius:999px;font-size:15px;font-weight:600;color:var(--ink2);min-height:40px}
+.room.sel{background:rgba(255,255,255,.2);color:#fff}
+section{margin-top:24px}
+section h2{font-size:20px;font-weight:700;margin:0 0 10px 2px}
+section h2 small{font-size:14px;color:var(--ink2);font-weight:500;margin-left:8px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-gap:8px;gap:8px}
+.tile{position:relative;display:flex;align-items:center;width:100%;height:66px;padding:0 10px;border-radius:20px;background:var(--tile);
+  -webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);text-align:left;transition:transform .18s ease,background .25s ease,color .25s ease}
+.tile.pressed{transform:scale(.96)}
+.tile .ic{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.13);flex:none;margin-right:10px;transition:background .25s}
+.tile .ic svg{width:21px;height:21px}
+.tile .tx{flex:1;overflow:hidden}
+.tile b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile small{display:block;font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile.on{background:var(--tile-on);color:var(--ink-on)}.tile.on small{color:var(--ink2-on)}
+.tile.on .ic{background:var(--c);color:var(--g)}
+.tile.busy:after{content:"";position:absolute;right:10px;top:10px;width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.35;-webkit-animation:p 1s infinite;animation:p 1s infinite}
+@-webkit-keyframes p{50%{opacity:.05}}@keyframes p{50%{opacity:.05}}
+.empty{margin-top:60px;text-align:center;color:var(--ink2);font-size:15px;line-height:1.6}
+.empty code{background:rgba(255,255,255,.1);padding:2px 6px;border-radius:6px;-webkit-user-select:text;user-select:text}
+/* Sheet */
+.scrim{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .25s;z-index:10}
+.scrim.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:50%;bottom:0;width:100%;max-width:520px;max-height:92vh;overflow:auto;-webkit-overflow-scrolling:touch;-webkit-transform:translate(-50%,105%);transform:translate(-50%,105%);transition:transform .32s cubic-bezier(.2,.9,.25,1);
+  z-index:11;padding:22px 22px 26px;padding-bottom:calc(env(safe-area-inset-bottom) + 26px);border-radius:28px 28px 0 0;background:rgba(30,30,34,.84);-webkit-backdrop-filter:blur(40px) saturate(170%);backdrop-filter:blur(40px) saturate(170%)}
+body.lite .sheet{background:#202026;-webkit-backdrop-filter:none;backdrop-filter:none}
+.sheet.show{-webkit-transform:translate(-50%,0);transform:translate(-50%,0)}
+.sh-head{display:flex;align-items:center}
+.sh-head .ic{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--c);color:var(--g);flex:none;margin-right:12px}
+.sh-head .ic svg{width:24px;height:24px}
+.sh-head div{flex:1}.sh-head b{display:block;font-size:19px}.sh-head small{color:var(--ink2);font-size:14px}
+.close{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;flex:none;margin-left:12px}
+.close svg{width:16px;height:16px}
+.big-val{text-align:center;font-size:44px;font-weight:700;letter-spacing:-.02em;margin:22px 0 4px;font-variant-numeric:tabular-nums}
+.sub{text-align:center;color:var(--ink2);font-size:15px}
+.pill{position:relative;width:128px;height:42vh;max-height:330px;min-height:220px;margin:20px auto 8px;border-radius:36px;overflow:hidden;background:rgba(255,255,255,.16);touch-action:none;cursor:ns-resize}
+.pill .fill{position:absolute;left:0;right:0;bottom:0;background:#fff;transition:height .12s}
+.pill .pi{position:absolute;left:0;right:0;bottom:22px;text-align:center;color:#8e8e93;pointer-events:none}
+.pill .pi svg{width:30px;height:30px}
+.pill.dragging .fill{transition:none}
+.row{display:flex;justify-content:center;flex-wrap:wrap;margin:11px -5px 0}
+.row>*{margin:5px}
+.btn{min-height:48px;min-width:48px;padding:0 18px;border-radius:16px;background:rgba(255,255,255,.14);font-weight:600;font-size:16px;display:inline-flex;align-items:center;justify-content:center}
+.btn svg{width:20px;height:20px;margin-right:8px}
+.btn.pri{background:#fff;color:#111}
+.btn.circ{width:64px;height:64px;border-radius:50%;padding:0;font-size:28px}
+.kv{margin-top:20px;border-radius:16px;background:rgba(255,255,255,.08);overflow:hidden}
+.kv div{display:flex;justify-content:space-between;padding:12px 16px;font-size:15px;border-top:1px solid var(--line)}
+.kv div:first-child{border-top:0}.kv span{color:var(--ink2);margin-right:12px}.kv b{font-weight:500;text-align:right;-webkit-user-select:text;user-select:text}
+.link{display:block;text-align:center;margin-top:16px;color:#64d2ff;font-size:15px;text-decoration:none}
+label.f{display:block;margin-top:14px;font-size:14px;color:var(--ink2)}
+label.f input,label.f select{display:block;width:100%;margin-top:6px;padding:12px 14px;font-size:16px;font-family:inherit;color:#fff;background:rgba(255,255,255,.1);border:1px solid var(--line);border-radius:12px;-webkit-appearance:none;-webkit-user-select:text;user-select:text}
+label.cb{display:flex;align-items:center;margin-top:16px;font-size:15px}
+label.cb input{width:22px;height:22px;margin:0 10px 0 0;flex:none}
+.hint{font-size:13px;color:var(--ink2);margin-top:6px}
+.toast{position:fixed;left:50%;bottom:20px;-webkit-transform:translate(-50%,140%);transform:translate(-50%,140%);background:rgba(20,20,24,.92);padding:12px 18px;border-radius:14px;font-size:14px;z-index:20;transition:transform .3s,opacity .3s;max-width:90vw;opacity:0;pointer-events:none}
+.toast.show{-webkit-transform:translate(-50%,0);transform:translate(-50%,0);opacity:1}
+
+/* ---- iPad hochkant (768 × 1024) ---- */
+@media (min-width:740px){
+  .wrap{padding-left:32px;padding-right:32px}
+  h1{font-size:40px}
+  .grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-gap:12px;gap:12px}
+  .tile{height:76px;padding:0 14px}
+  .tile .ic{width:42px;height:42px;margin-right:12px}.tile .ic svg{width:24px;height:24px}
+  .tile b{font-size:16px}.tile small{font-size:14px}
+  section h2{font-size:22px}
+  .sheet{top:50%;bottom:auto;max-width:560px;border-radius:28px;-webkit-transform:translate(-50%,-46%) scale(.96);transform:translate(-50%,-46%) scale(.96);opacity:0;pointer-events:none;transition:transform .28s,opacity .2s}
+  .sheet.show{-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
+}
+/* ---- iPad quer (1024 × 768) ---- */
+@media (min-width:980px){
+  .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .sheet{max-width:780px;padding:26px 30px 30px}
+  .sh-body{display:flex;align-items:flex-start}
+  .sh-body>.ctl{flex:1;margin-right:28px}
+  .sh-body>.info{width:330px;flex:none}
+  .sh-body .kv{margin-top:22px}
+  .pill{height:56vh;max-height:400px}
+}
+@media (min-width:1300px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+/* ---- Wetter ---- */
+.wx{display:flex;align-items:center;flex:none;padding:5px 16px 5px 8px;border-radius:999px;background:var(--tile);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);min-height:54px;text-align:left}
+.wx[hidden]{display:none}
+.wi svg{display:block;width:100%;height:100%}
+.wx .wi{width:42px;height:42px;margin-right:8px;flex:none}
+.wx b{display:block;font-size:24px;font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}
+.wx small{display:block;font-size:13px;color:var(--ink2);white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+.wx .hl{display:none}
+.w-now{text-align:center;margin-top:8px}
+.w-now .top{display:flex;align-items:center;justify-content:center}
+.w-now .wi{width:92px;height:92px;flex:none}
+.w-now .deg{font-size:68px;font-weight:300;line-height:1;margin-left:14px;font-variant-numeric:tabular-nums}
+.w-now p{margin:8px 0 2px;font-size:18px;font-weight:600}.w-now small{color:var(--ink2);font-size:15px}
+.hours{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:18px;padding:12px 6px;border-radius:16px;background:rgba(255,255,255,.08)}
+.hours::-webkit-scrollbar{display:none}
+.hours div{flex:none;width:54px;text-align:center;font-size:14px;color:var(--ink2)}
+.hours div+div{margin-left:4px}
+.hours .wi{display:block;width:30px;height:30px;margin:6px auto 0}
+.hours .pp{display:block;height:15px;font-size:11px;color:#64d2ff;font-weight:600}
+.hours b{display:block;color:#fff;font-size:16px;font-weight:600}
+.days{margin-top:16px;border-radius:16px;background:rgba(255,255,255,.08);padding:2px 14px}
+.day{display:flex;align-items:center;height:46px;border-top:1px solid var(--line);font-size:16px}
+.day:first-child{border-top:0}
+.day .dn{width:54px;font-weight:600;flex:none}
+.day .wi{width:30px;height:30px;flex:none}
+.day .pp{width:40px;font-size:12px;color:#64d2ff;text-align:center;flex:none;font-weight:600}
+.day .lo,.day .hi{width:34px;text-align:right;flex:none;font-variant-numeric:tabular-nums}.day .lo{color:var(--ink2)}
+.bar{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.15);margin:0 8px 0 10px;position:relative;overflow:hidden}
+.bar i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#64d2ff,#ffd60a 65%,#ff9f0a)}
+.src{text-align:center;font-size:12px;color:var(--ink2);margin-top:12px}
+/* ---- Kalender ---- */
+.cal{margin-top:14px;border-radius:20px;background:var(--tile);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.cal[hidden]{display:none}
+.cal-h{display:flex;align-items:center;width:100%;padding:10px 16px 10px 12px;min-height:62px;text-align:left}
+.cal-ic{width:42px;height:42px;border-radius:11px;background:#fff;color:#111;overflow:hidden;flex:none;margin-right:12px;text-align:center}
+.cal-ic i{display:block;background:#ff453a;color:#fff;font-style:normal;font-size:10px;font-weight:700;line-height:13px}
+.cal-ic b{display:block;font-size:20px;line-height:29px;font-weight:600}
+.cal-h .tx{flex:1}.cal-h .tx b{display:block;font-size:17px;font-weight:600}.cal-h .tx small{display:block;font-size:13px;color:var(--ink2)}
+.chev{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;flex:none;transition:transform .25s}
+.chev svg{width:16px;height:16px}.cal.open .chev{-webkit-transform:rotate(180deg);transform:rotate(180deg)}
+.pv-list{display:flex;flex-wrap:wrap;padding:0 12px 12px}
+.pv{display:flex;align-items:center;margin:3px 6px 3px 0;padding:6px 12px 6px 6px;border-radius:999px;background:rgba(255,255,255,.08);font-size:14px;max-width:100%}
+.pv .d{color:var(--ink2);margin-right:6px;white-space:nowrap}.pv .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk{width:10px;height:10px;border-radius:50%;flex:none;margin:0 8px 0 6px}
+.wb{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none;margin-right:8px;color:#111}
+.wb svg{width:15px;height:15px}
+.cal-b{display:none;padding:0 12px 12px}
+.cal.open .cal-b{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));grid-gap:10px;gap:10px}
+.cal.open .pv-list{display:none}
+.cday{background:rgba(255,255,255,.07);border-radius:14px;padding:10px 12px}
+.cday h3{font-size:14px;margin:0 0 4px;color:var(--ink2);font-weight:600}
+.cday.today h3{color:#ff6961}
+.ev{display:flex;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line)}
+.cday h3+.ev{border-top:0}
+.ev .tm{width:66px;flex:none;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums;padding-top:2px;line-height:1.25}
+.ev .mk{margin:5px 8px 0 0}.ev .wb{margin-top:-1px}
+.ev .et{flex:1}.ev b{display:block;font-size:15px;font-weight:600}.ev small{display:block;font-size:13px;color:var(--ink2)}
+.ev.past{opacity:.45}
+.cday .none{font-size:13px;color:var(--ink2);padding:4px 0 2px}
+.cal-msg{padding:0 16px 14px;font-size:14px;color:var(--ink2)}
+@media (min-width:980px){.wx .hl{display:inline}}
+@media (max-width:600px){.clock{display:none}.wx small{display:none}.wx{padding-right:12px;min-height:48px}.wx .wi{width:36px;height:36px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;-webkit-animation:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 id="title">Zuhause</h1>
+    <button class="wx" id="wx" hidden aria-label="Wetter"></button>
+    <div class="clock" id="clock"></div>
+    <span class="dot demo" id="dot" title="Verbindung"></span>
+    <button class="round" id="btnSet" aria-label="Einstellungen"></button>
+  </header>
+  <div class="banner" id="banner"><span id="bannerTx"></span><button id="retry">Erneut verbinden</button></div>
+  <nav class="chips" id="chips" aria-label="Kategorien"></nav>
+  <div class="cal" id="cal" hidden></div>
+  <nav class="rooms" id="rooms" aria-label="Räume"></nav>
+  <main id="main"></main>
+</div>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+/* ================= KONFIGURATION =================
+   Alles hier ist optional. Ohne Änderungen zeigt das Dashboard alle FHEM-Geräte,
+   die das Attribut genericDeviceType (wie bei homebridge/alexa) oder homeDash haben. */
+const CONFIG = {
+  fhem: '',                                   // leer = gleicher Server (z.B. http://pi:8083/fhem)
+  devspec: 'genericDeviceType=.+,homeDash=.+', // welche Geräte geladen werden
+  interval: 2500,                             // Aktualisierung in ms
+  title: 'Zuhause',
+  roomOrder: [],                              // z.B. ['Wohnzimmer','Küche','Schlafzimmer']
+  devices: {                                  // Overrides je FHEM-Name, z.B.:
+    // 'WZ_Licht': { type:'light', name:'Deckenlampe', room:'Wohnzimmer' },
+    // 'Rollo_WZ': { type:'blind', invert:true },
+  }
+};
+/* ================================================== */
+
+const $ = function (s) { return document.querySelector(s); };
+const def = function (a, b) { return a !== undefined && a !== null ? a : b; };   // Ersatz für ?? (iOS 12)
+const esc = function (s) { return String(def(s, '')).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
+const num = function (v) { const n = parseFloat(String(def(v, '')).replace(',', '.')); return isNaN(n) ? null : n; };
+const fmt = function (n, d) { if (d === undefined) d = 1; return n == null ? '–' : n.toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d}); };
+const clamp = function (v, a, b) { return Math.min(b, Math.max(a, v)); };
+const fromEntries = function (arr) { const o = {}; arr.forEach(function (e) { o[e[0]] = e[1]; }); return o; };
+const first = function (obj, keys) { for (let i = 0; i < keys.length; i++) if (obj[keys[i]] !== undefined) return keys[i]; return undefined; };
+const nowStr = function () { const d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); };
+
+/* ---------- Icons ---------- */
+const P = {
+  light:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V17h5v-1.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
+  switch:'<path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0"/>',
+  outlet:'<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M10 9v3M14 9v3M10 16h4"/>',
+  thermostat:'<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 10v6"/>',
+  blind:'<path d="M4 4h16M5 4v12M19 4v12M5 8h14M5 12h14M5 16h14M12 16v4"/>',
+  contact:'<path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M4 21h16M14 12h.01"/>',
+  motion:'<circle cx="13.5" cy="4.5" r="1.8"/><path d="M8 21l3-6 3 2.5V21M7.5 11.5L11 8l3.5 1.5 2.5 3.5M11 15l1.5-6.5"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  unlock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.6-1.8"/>',
+  garage:'<path d="M3 21V9l9-6 9 6v12M7 21v-8h10v8M7 16h10"/>',
+  fan:'<circle cx="12" cy="12" r="2"/><path d="M12 10c0-4 1-7 4-7s2 5-2 7M14 12c4 0 7 1 7 4s-5 2-7-2M12 14c0 4-1 7-4 7s-2-5 2-7M10 12c-4 0-7-1-7-4s5-2 7 2"/>',
+  media:'<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8"/>',
+  scene:'<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.5l-5.3 2.9 1.2-6-4.5-4.1 6-.7z"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  trash:'<path d="M4 7h16M10 3h4M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13M10 11v6M14 11v6"/>',
+  up:'<path d="M6 15l6-6 6 6"/>', down:'<path d="M6 9l6 6 6-6"/>', stop:'<rect x="7" y="7" width="10" height="10" rx="1.5"/>'
+};
+P.sensor = P.thermostat;
+const svg = function (k) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + (P[k] || P.switch) + '</svg>'; };
+const COL = {light:['#ffcc00','#3a2c00'],switch:['#30d158'],outlet:['#30d158'],thermostat:['#ff9f0a'],sensor:['#64d2ff','#06303f'],
+  blind:['#0a84ff'],contact:['#ff9f0a'],motion:['#bf5af2'],lock:['#0a84ff'],garage:['#ff9f0a'],fan:['#64d2ff','#06303f'],media:['#5e5ce6'],scene:['#ff9f0a']};
+const colOf = function (t) { const c = COL[t] || COL.switch; return {c: c[0], g: c[1] || '#fff'}; };
+
+/* ---------- Einstellungen ---------- */
+const params = new URLSearchParams(location.search);
+let saved = {};
+try { saved = JSON.parse(localStorage.getItem('homedash.settings') || '{}'); } catch (e) {}
+const UA = navigator.userAgent;
+const slowDevice = (/Linux (armv7l|aarch64)/.test(UA) && !/Android/.test(UA)) || /CPU (iPhone )?OS (9|10|11|12)_/.test(UA);
+const S = {
+  fhem: params.get('fhem') || saved.fhem || CONFIG.fhem || '',
+  devspec: saved.devspec || CONFIG.devspec,
+  interval: +(saved.interval || CONFIG.interval),
+  lite: params.has('lite') ? params.get('lite') !== '0' : def(saved.lite, slowDevice),
+  wall: saved.wall || 'abend',
+  cals: saved.cals || '', calOpen: !!saved.calOpen,
+  wLat: def(saved.wLat, null), wLon: def(saved.wLon, null), wName: saved.wName || '',
+  view: saved.view || {k: 'all'}
+};
+const store = function () { try { localStorage.setItem('homedash.settings', JSON.stringify(S)); } catch (e) {} };
+function applyLook() { document.body.className = (S.lite ? 'lite ' : '') + (S.wall !== 'abend' ? 'w-' + S.wall : ''); }
+function baseUrl() {
+  if (S.fhem) return S.fhem.replace(/\/+$/, '');
+  const m = location.pathname.match(/^(.*?\/fhem)(\/|$)/);
+  return m ? m[1] : '/fhem';
+}
+
+/* ---------- FHEM-Verbindung ---------- */
+const fhem = {
+  token: null,
+  init: async function () {
+    const r = await fetch(baseUrl() + '?XHR=1&_=' + Date.now(), {cache: 'no-store'});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    this.token = r.headers.get('X-FHEM-csrfToken');
+    if (!this.token) { const m = (await r.text()).match(/fwcsrf=['"]?([\w-]+)/); this.token = m ? m[1] : ''; }
+  },
+  cmd: async function (c, noRetry) {
+    if (this.token === null) await this.init();
+    const u = baseUrl() + '?cmd=' + encodeURIComponent(c) + '&XHR=1' + (this.token ? '&fwcsrf=' + encodeURIComponent(this.token) : '') + '&_=' + Date.now();
+    const r = await fetch(u, {cache: 'no-store'});
+    if (!r.ok) { if (!noRetry && (r.status === 400 || r.status === 403)) { this.token = null; return this.cmd(c, true); } throw new Error('HTTP ' + r.status); }
+    return r.text();
+  },
+  list: async function () { return JSON.parse(await this.cmd('jsonlist2 ' + S.devspec)).Results || []; }
+};
+
+/* ---------- Gerät aus jsonlist2 lesen ---------- */
+const TYPEMAP = {light:'light',switch:'switch',outlet:'outlet',blind:'blind',window:'contact',contact:'contact',door:'contact',
+  thermostat:'thermostat',thermometer:'sensor',temperaturesensor:'sensor',humiditysensor:'sensor',sensor:'sensor',lock:'lock',
+  garage:'garage',fan:'fan',media:'media',tv:'media',speaker:'media',motion:'motion',motionsensor:'motion',scene:'scene',security:'lock'};
+function parseSets(s) {
+  const o = {};
+  String(s || '').split(/\s+/).forEach(function (w) {
+    if (!w) return;
+    const i = w.indexOf(':'), k = i < 0 ? w : w.slice(0, i), v = i < 0 ? '' : w.slice(i + 1);
+    const m = v.match(/slider,(-?[\d.]+),([\d.]+),(-?[\d.]+)/);
+    o[k] = m ? {min: +m[1], step: +m[2], max: +m[3]} : (v ? {list: v.split(',')} : {});
+  });
+  return o;
+}
+function parseKV(s) {
+  const o = {};
+  String(s || '').split(/\s+/).forEach(function (w) { if (!w) return; const p = w.split('='); o[p[0]] = p[1] === undefined ? true : p[1].replace(/_/g, ' '); });
+  return o;
+}
+function parseDevice(r) {
+  const A = r.Attributes || {}, R = r.Readings || {}, I = r.Internals || {};
+  const ov = Object.assign({}, parseKV(A.homeDash), CONFIG.devices[r.Name] || {});
+  if (ov.hidden || A.genericDeviceType === 'ignore') return null;
+  const rv = function (k) { return k && R[k] ? R[k].Value : undefined; };
+  const sets = parseSets(r.PossibleSets);
+  let type = String(ov.type || TYPEMAP[String(A.genericDeviceType || '').toLowerCase()] || '').toLowerCase();
+  if (!type) type = sets.on && sets.off ? (sets.pct || sets.dim ? 'light' : 'switch') : (R.temperature ? 'sensor' : 'switch');
+  const room = ov.room || String(A.room || '').split(',').map(function (s) { return s.trim(); }).filter(function (s) { return s && !/^(hidden|unsorted)$/i.test(s); })[0] || 'Sonstige';
+  const st = String(def(rv('state'), def(I.STATE, ''))).toLowerCase();
+  const d = {id: r.Name, name: ov.name || A.alias || r.Name, room: room, type: type, fhemType: I.TYPE, sets: sets, ov: ov, st: st, time: R.state ? R.state.Time : null, readings: R};
+
+  const lvlR = first(R, ['pct', 'dim', 'brightness', 'bri', 'level', 'position']);
+  d.lvlCmd = ov.dimCmd || first(sets, ['pct', 'dim', 'brightness', 'bri', 'level', 'position']);
+  d.lvlMax = d.lvlCmd && sets[d.lvlCmd] && sets[d.lvlCmd].max ? sets[d.lvlCmd].max : (d.lvlCmd === 'bri' ? 254 : 100);
+  const dm = st.match(/^dim(\d+)/);
+  const lvlRaw = lvlR ? num(rv(lvlR)) : (dm ? +dm[1] : null);
+  d.level = lvlRaw == null ? null : clamp(Math.round(lvlRaw / d.lvlMax * 100), 0, 100);
+
+  switch (type) {
+    case 'light': case 'switch': case 'outlet': case 'fan': case 'media':
+      d.on = st !== '' && !/^(off|aus|0|false|standby|absent)\b/.test(st) && !(d.level === 0 && !/^on/.test(st));
+      if (!(type === 'light' && d.lvlCmd)) d.level = null;
+      break;
+    case 'thermostat': {
+      d.temp = num(rv(first(R, ['measured-temp', 'temperature', 'currentTemperature', 'measured', 'actualTemperature'])));
+      const tR = first(R, ['desired-temp', 'desiredTemperature', 'desired', 'targetTemperature', 'setpoint']);
+      d.target = tR ? num(rv(tR)) : null;
+      d.tgtCmd = ov.tgtCmd || first(sets, ['desired-temp', 'desiredTemperature', 'desired', 'targetTemperature', 'setpoint']) || tR || 'desired-temp';
+      const ts = sets[d.tgtCmd] || {};
+      d.tMin = def(ts.min, 5); d.tMax = def(ts.max, 30); d.tStep = ts.step || 0.5;
+      d.hum = num(rv(first(R, ['humidity', 'measured-humidity'])));
+      d.on = d.target != null && d.temp != null && d.target > d.temp + 0.2;
+      break;
+    }
+    case 'sensor':
+      d.temp = num(rv(first(R, ['temperature', 'measured-temp', 'temp'])));
+      d.hum = num(rv(first(R, ['humidity', 'measured-humidity'])));
+      d.on = false; break;
+    case 'blind': {
+      d.posCmd = ov.posCmd || first(sets, ['pct', 'position', 'level', 'dim']);
+      let p = d.level;
+      if (p == null) p = /^-?\d+(\.\d+)?$/.test(st) ? clamp(Math.round(+st), 0, 100) : /^on$|open|up|auf|offen/.test(st) ? 100 : /^off$|closed|down|zu/.test(st) ? 0 : null;
+      d.pos = p == null ? null : (ov.invert ? 100 - p : p);   // 100 = offen
+      d.on = d.pos != null ? d.pos > 0 : false; break;
+    }
+    case 'contact': d.on = /open|offen|tilted|gekippt|^on/.test(st); break;
+    case 'motion': d.on = /motion|^on|bewegung|detected|^1/.test(st) && !/nomotion|no_motion/.test(st); break;
+    case 'lock': d.on = /^(locked|lock|verriegelt|zu)/.test(st); break;
+    case 'garage': d.on = /open|offen|auf/.test(st) && !/closed/.test(st); break;
+    default: d.on = false;
+  }
+  return d;
+}
+function statusText(d) {
+  switch (d.type) {
+    case 'light': return d.on ? (d.level != null && d.level < 100 ? d.level + ' %' : 'Ein') : 'Aus';
+    case 'switch': case 'outlet': case 'fan': case 'media': return d.on ? 'Ein' : 'Aus';
+    case 'thermostat': return (d.temp != null ? fmt(d.temp) + '°' : '–') + (d.target != null ? ' · Ziel ' + fmt(d.target) + '°' : '');
+    case 'sensor': return [d.temp != null ? fmt(d.temp) + ' °C' : '', d.hum != null ? fmt(d.hum, 0) + ' %' : ''].filter(Boolean).join(' · ') || d.st || '–';
+    case 'blind': return d.pos == null ? (d.st || '–') : d.pos >= 99 ? 'Offen' : d.pos <= 1 ? 'Geschlossen' : d.pos + ' % offen';
+    case 'contact': return d.on ? (/tilt|gekippt/.test(d.st) ? 'Gekippt' : 'Offen') : 'Geschlossen';
+    case 'motion': return d.on ? 'Bewegung' : 'Keine Bewegung';
+    case 'lock': return d.on ? 'Verriegelt' : 'Entriegelt';
+    case 'garage': return d.on ? 'Offen' : 'Geschlossen';
+    case 'scene': return 'Szene';
+  }
+  return d.st;
+}
+const iconOf = function (d) { return d.type === 'lock' && !d.on ? 'unlock' : d.type; };
+
+/* ---------- Demo-Daten (ohne FHEM) ---------- */
+function demoData() {
+  const t = nowStr();
+  const D = function (name, alias, room, gdt, type, readings, sets) { return {Name: name, PossibleSets: sets,
+    Internals: {NAME: name, TYPE: type}, Attributes: {alias: alias, room: room, genericDeviceType: gdt},
+    Readings: fromEntries(Object.keys(readings).map(function (k) { return [k, {Value: String(readings[k]), Time: t}]; }))}; };
+  return [
+    D('WZ_Decke', 'Deckenlampe', 'Wohnzimmer', 'light', 'HUEDevice', {state: 'on', pct: 70}, 'on off toggle pct:slider,0,1,100'),
+    D('WZ_Steh', 'Stehlampe', 'Wohnzimmer', 'light', 'HUEDevice', {state: 'off', pct: 0}, 'on off pct:slider,0,1,100'),
+    D('WZ_TV', 'Fernseher', 'Wohnzimmer', 'media', 'dummy', {state: 'on'}, 'on off'),
+    D('WZ_Rollo', 'Rollladen', 'Wohnzimmer', 'blind', 'CUL_HM', {state: '60', pct: 60}, 'up down stop pct:slider,0,1,100'),
+    D('WZ_Thermo', 'Heizung', 'Wohnzimmer', 'thermostat', 'CUL_HM', {state: 'T: 20.5 desired: 22.0', 'measured-temp': 20.5, 'desired-temp': 22, humidity: 46}, 'desired-temp:slider,5,0.5,30'),
+    D('KU_Licht', 'Arbeitslicht', 'Küche', 'light', 'MQTT2_DEVICE', {state: 'off'}, 'on off'),
+    D('KU_Kaffee', 'Kaffeemaschine', 'Küche', 'outlet', 'MQTT2_DEVICE', {state: 'off'}, 'on off'),
+    D('KU_Fenster', 'Fenster', 'Küche', 'contact', 'CUL_HM', {state: 'tilted'}, ''),
+    D('SZ_Licht', 'Nachttisch', 'Schlafzimmer', 'light', 'HUEDevice', {state: 'on', pct: 25}, 'on off pct:slider,0,1,100'),
+    D('SZ_Klima', 'Raumklima', 'Schlafzimmer', 'thermometer', 'LaCrosse', {state: 'T: 18.9 H: 52', temperature: 18.9, humidity: 52}, ''),
+    D('SZ_Rollo', 'Rollladen', 'Schlafzimmer', 'blind', 'CUL_HM', {state: 'closed', pct: 0}, 'up down stop pct:slider,0,1,100'),
+    D('BD_Thermo', 'Handtuchheizung', 'Bad', 'thermostat', 'MAX', {state: '21.0', temperature: 22.4, desiredTemperature: 21}, 'desiredTemperature:slider,5,0.5,30'),
+    D('BD_Luefter', 'Lüfter', 'Bad', 'fan', 'Shelly', {state: 'off'}, 'on off'),
+    D('FL_Tuer', 'Haustür', 'Flur', 'lock', 'NUKIDevice', {state: 'locked'}, 'lock unlock'),
+    D('FL_Bewegung', 'Bewegungsmelder', 'Flur', 'motion', 'CUL_HM', {state: 'noMotion'}, ''),
+    D('GA_Tor', 'Garagentor', 'Garten', 'garage', 'dummy', {state: 'closed'}, 'open close'),
+    D('GA_Licht', 'Terrassenlicht', 'Garten', 'switch', 'Shelly', {state: 'off'}, 'on off'),
+    D('GA_Wetter', 'Außen', 'Garten', 'thermometer', 'LaCrosse', {state: 'T: 4.2 H: 81', temperature: 4.2, humidity: 81}, '')
+  ];
+}
+const demo = {
+  raw: null,
+  cmd: function (c) {
+    const m = c.match(/^set (\S+) (\S+)\s*(.*)$/); if (!m) return;
+    const r = this.raw.filter(function (x) { return x.Name === m[1]; })[0]; if (!r) return;
+    const cmd = m[2], val = m[3], blind = r.Attributes.genericDeviceType === 'blind';
+    const set = function (k, v) { r.Readings[k] = {Value: String(v), Time: nowStr()}; };
+    const map = {on: 'on', off: 'off', lock: 'locked', unlock: 'unlocked', open: 'open', close: 'closed', up: 'open', down: 'closed'};
+    if (cmd === 'pct') { set('pct', val); set('state', blind ? val : (+val ? 'on' : 'off')); }
+    else if (/desired/.test(cmd)) set(cmd, val);
+    else if (cmd === 'up' || cmd === 'down') { set('pct', cmd === 'up' ? 100 : 0); set('state', map[cmd]); }
+    else if (map[cmd]) { set('state', map[cmd]); if (r.Readings.pct && !blind) set('pct', cmd === 'on' ? (+r.Readings.pct.Value || 100) : 0); }
+  }
+};
+
+/* ---------- Zustand ---------- */
+let devs = [], mode = 'connecting', fails = 0, timer = null;
+const pending = {}, local = {};   // optimistische Werte, bis FHEM bestätigt
+function send(d, c, optimistic) {
+  if (optimistic) { local[d.id] = Object.assign({}, local[d.id], optimistic); pending[d.id] = Date.now() + 3000; render(); if (sheetDev === d.id) renderSheet(); }
+  const full = 'set ' + d.id + ' ' + c;
+  const p = mode === 'demo' ? Promise.resolve(demo.cmd(full)) : fhem.cmd(full);
+  return p.then(function () { setTimeout(poll, 400); }).catch(function () {
+    toast('Befehl fehlgeschlagen: ' + full); delete local[d.id]; delete pending[d.id]; render();
+  });
+}
+function ingest(results) {
+  const now = Date.now();
+  devs = results.map(parseDevice).filter(Boolean).map(function (d) {
+    if (pending[d.id] > now && local[d.id]) Object.assign(d, local[d.id]);
+    else { delete local[d.id]; delete pending[d.id]; }
+    return d;
+  });
+  render(); if (sheetDev) renderSheet();
+}
+async function poll() {
+  clearTimeout(timer);
+  if (mode === 'demo') { ingest(demo.raw); return; }
+  try { ingest(await fhem.list()); fails = 0; setMode('live'); }
+  catch (e) {
+    fails++;
+    if (mode === 'connecting') { startDemo(e); return; }
+    if (fails >= 2) setMode('offline', e);
+  }
+  if (!document.hidden) timer = setTimeout(poll, S.interval);
+}
+function startDemo() { demo.raw = demo.raw || demoData(); setMode('demo'); ingest(demo.raw); }
+function setMode(m, e) {
+  mode = m;
+  const dot = $('#dot'); dot.className = 'dot' + (m === 'demo' ? ' demo' : m === 'offline' ? ' off' : '');
+  dot.title = {live: 'Mit FHEM verbunden', demo: 'Demo-Modus', offline: 'Verbindung verloren', connecting: 'Verbinde…'}[m];
+  $('#banner').classList.toggle('show', m === 'demo' || m === 'offline');
+  $('#bannerTx').textContent = m === 'demo' ? 'Demo-Modus: FHEM unter ' + baseUrl() + ' nicht erreichbar. Beispielgeräte werden angezeigt.'
+    : m === 'offline' ? 'Verbindung zu FHEM verloren (' + ((e && e.message) || 'Fehler') + '). Neuer Versuch läuft…' : '';
+}
+async function reconnect() {
+  fhem.token = null; mode = 'connecting'; fails = 0;
+  try { await fhem.init(); await poll(); await loadGlobalCoords(); } catch (e) { startDemo(); }
+  loadWeather(); loadCalendars();
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden && mode !== 'demo') poll(); });
+
+/* ---------- Kategorien ---------- */
+const CATS = {
+  klima: {n: 'Klima', i: 'thermostat', c: '#ff9f0a', t: ['thermostat', 'sensor']},
+  licht: {n: 'Licht', i: 'light', c: '#ffcc00', g: '#3a2c00', t: ['light']},
+  sicher: {n: 'Sicherheit', i: 'lock', c: '#0a84ff', t: ['lock', 'contact', 'motion', 'garage']},
+  rollo: {n: 'Rollos', i: 'blind', c: '#5e5ce6', t: ['blind']},
+  strom: {n: 'Steckdosen', i: 'outlet', c: '#30d158', t: ['switch', 'outlet', 'fan', 'media']}
+};
+function catSummary(k, list) {
+  const onN = list.filter(function (d) { return d.on; }).length;
+  if (k === 'klima') {
+    const t = list.map(function (d) { return d.temp; }).filter(function (v) { return v != null && v > 10; });
+    if (!t.length) return list.length + ' Geräte';
+    const lo = Math.min.apply(null, t), hi = Math.max.apply(null, t);
+    return lo === hi ? fmt(lo) + ' °C' : fmt(lo, 0) + '–' + fmt(hi, 0) + ' °C';
+  }
+  if (k === 'sicher') {
+    const o = list.filter(function (d) { return d.on && d.type !== 'lock'; }).length, u = list.filter(function (d) { return d.type === 'lock' && !d.on; }).length;
+    return o || u ? [o ? o + ' offen' : '', u ? u + ' entriegelt' : ''].filter(Boolean).join(', ') : 'Alles gesichert';
+  }
+  if (k === 'rollo') return onN ? onN + ' offen' : 'Alle zu';
+  return onN ? onN + ' an' : 'Alle aus';
+}
+
+/* ---------- Rendern ---------- */
+const uniq = function (a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }); };
+const sortRooms = function (rs) { return rs.sort(function (a, b) { const ia = CONFIG.roomOrder.indexOf(a), ib = CONFIG.roomOrder.indexOf(b);
+  return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || a.localeCompare(b, 'de'); }); };
+function tileHTML(d) {
+  const c = colOf(d.type);
+  return '<button class="tile' + (d.on ? ' on' : '') + (pending[d.id] > Date.now() ? ' busy' : '') + '" data-id="' + esc(d.id) + '" style="--c:' + c.c + ';--g:' + c.g + '">' +
+    '<span class="ic">' + svg(iconOf(d)) + '</span><span class="tx"><b>' + esc(d.name) + '</b><small>' + esc(statusText(d)) + '</small></span></button>';
+}
+function section(room, list) {
+  const order = ['light', 'thermostat', 'blind', 'switch', 'outlet', 'fan', 'media', 'scene', 'lock', 'garage', 'contact', 'motion', 'sensor'];
+  list = list.slice().sort(function (a, b) { return order.indexOf(a.type) - order.indexOf(b.type) || a.name.localeCompare(b.name, 'de'); });
+  const on = list.filter(function (d) { return d.on && ['light', 'switch', 'outlet', 'fan', 'media'].indexOf(d.type) >= 0; }).length;
+  const t = list.filter(function (d) { return d.temp != null; })[0];
+  const info = [t ? fmt(t.temp) + ' °C' : '', on ? on + ' an' : ''].filter(Boolean).join(' · ');
+  return '<section><h2>' + esc(room) + (info ? '<small>' + esc(info) + '</small>' : '') + '</h2><div class="grid">' + list.map(tileHTML).join('') + '</div></section>';
+}
+function render() {
+  $('#title').textContent = CONFIG.title;
+  const v = S.view;
+  const w = nextWaste();
+  $('#chips').innerHTML = (w ? '<button class="chip" data-cat="muell"><i style="--c:' + w.k.c + ';color:#111">' + svg('trash') + '</i><span><b>Abfall</b><small>' +
+    esc(w.when + ': ' + w.ev.sum) + '</small></span></button>' : '') + Object.keys(CATS).map(function (k) {
+    const c = CATS[k], list = devs.filter(function (d) { return c.t.indexOf(d.type) >= 0; });
+    if (!list.length) return '';
+    return '<button class="chip' + (v.k === 'cat' && v.v === k ? ' sel' : '') + '" data-cat="' + k + '"><i style="--c:' + c.c + ';color:' + (c.g || '#fff') + '">' + svg(c.i) +
+      '</i><span><b>' + c.n + '</b><small>' + esc(catSummary(k, list)) + '</small></span></button>';
+  }).join('');
+  const rooms = sortRooms(uniq(devs.map(function (d) { return d.room; })));
+  if (v.k === 'room' && rooms.indexOf(v.v) < 0 && devs.length) S.view = {k: 'all'};
+  $('#rooms').innerHTML = ['<button class="room' + (S.view.k === 'all' ? ' sel' : '') + '" data-room="">Alle Räume</button>']
+    .concat(rooms.map(function (r) { return '<button class="room' + (S.view.k === 'room' && S.view.v === r ? ' sel' : '') + '" data-room="' + esc(r) + '">' + esc(r) + '</button>'; })).join('');
+  let html;
+  if (!devs.length) {
+    html = mode === 'connecting' ? '<p class="empty">Verbinde mit FHEM…</p>' :
+      '<p class="empty">Keine Geräte gefunden.<br>Setze in FHEM z.B. <code>attr MeineLampe genericDeviceType light</code><br>und <code>attr MeineLampe room Wohnzimmer</code>.</p>';
+  } else if (S.view.k === 'cat') {
+    const c = CATS[S.view.v], list = devs.filter(function (d) { return c.t.indexOf(d.type) >= 0; });
+    html = sortRooms(uniq(list.map(function (d) { return d.room; }))).map(function (r) { return section(r, list.filter(function (d) { return d.room === r; })); }).join('');
+  } else {
+    html = rooms.filter(function (r) { return S.view.k === 'all' || r === S.view.v; }).map(function (r) { return section(r, devs.filter(function (d) { return d.room === r; })); }).join('');
+  }
+  renderCal();
+  const main = $('#main');
+  if (main._h !== html) { main.innerHTML = html; main._h = html; }
+}
+let lastDay = new Date().getDate();
+function tickClock() {
+  if (new Date().getDate() !== lastDay) { lastDay = new Date().getDate(); renderCal(); render(); }
+  const d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+  $('#clock').innerHTML = '<b>' + p(d.getHours()) + ':' + p(d.getMinutes()) + '</b>' +
+    esc(d.toLocaleDateString('de-DE', {weekday: 'short', day: 'numeric', month: 'long'}));
+}
+
+/* ---------- Touch/Maus-Abstraktion (iOS 12 hat keine Pointer-Events) ---------- */
+const HAS_PE = !!window.PointerEvent;
+function xy(e) { const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]) || e; return {x: t.clientX, y: t.clientY}; }
+function onDrag(el, h) {
+  if (HAS_PE) {
+    el.addEventListener('pointerdown', function (e) { if (h.capture && el.setPointerCapture) el.setPointerCapture(e.pointerId); h.down(e, xy(e)); });
+    el.addEventListener('pointermove', function (e) { h.move(e, xy(e)); });
+    el.addEventListener('pointerup', function (e) { h.up(e, xy(e)); });
+    el.addEventListener('pointercancel', function (e) { h.up(e, xy(e), true); });
+  } else {
+    el.addEventListener('touchstart', function (e) { h.down(e, xy(e)); }, {passive: !h.capture});
+    el.addEventListener('touchmove', function (e) { if (h.capture && e.cancelable) e.preventDefault(); h.move(e, xy(e)); }, {passive: !h.capture});
+    el.addEventListener('touchend', function (e) { h.up(e, xy(e)); });
+    el.addEventListener('touchcancel', function (e) { h.up(e, xy(e), true); });
+    el.addEventListener('mousedown', function (e) { h.down(e, xy(e));
+      const mv = function (ev) { h.move(ev, xy(ev)); }, upf = function (ev) { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', upf); h.up(ev, xy(ev)); };
+      window.addEventListener('mousemove', mv); window.addEventListener('mouseup', upf); });
+  }
+}
+
+/* ---------- Bedienung Kacheln ---------- */
+const byId = function (id) { return devs.filter(function (d) { return d.id === id; })[0]; };
+function setCmd(d, cands, fallback) { return first(d.sets, cands) || fallback; }
+function toggle(d) {
+  const o = d.ov;
+  switch (d.type) {
+    case 'light': case 'switch': case 'outlet': case 'fan': case 'media':
+      return d.on ? send(d, o.offCmd || 'off', {on: false}) : send(d, o.onCmd || 'on', {on: true, level: d.level === null ? null : (d.level || 100)});
+    case 'blind': return d.on ? send(d, setCmd(d, ['close', 'down'], 'off'), {on: false, pos: 0}) : send(d, setCmd(d, ['open', 'up'], 'on'), {on: true, pos: 100});
+    case 'lock': return d.on ? send(d, o.offCmd || 'unlock', {on: false}) : send(d, o.onCmd || 'lock', {on: true});
+    case 'garage': return d.on ? send(d, setCmd(d, ['close', 'down', 'off'], 'close'), {on: false}) : send(d, setCmd(d, ['open', 'up', 'on'], 'open'), {on: true});
+    case 'scene': return send(d, o.cmd || 'on').then(function () { toast(d.name + ' ausgeführt'); });
+    default: openSheet(d.id);
+  }
+}
+const mainEl = $('#main');
+let lp = null, lpFired = false, start = null, pressed = null;
+function unpress() { clearTimeout(lp); if (pressed) pressed.classList.remove('pressed'); pressed = null; }
+onDrag(mainEl, {
+  down: function (e, p) {
+    const t = e.target.closest && e.target.closest('.tile'); if (!t) return;
+    lpFired = false; start = p; unpress(); pressed = t; t.classList.add('pressed');
+    lp = setTimeout(function () { lpFired = true; unpress(); openSheet(t.dataset.id); }, 480);
+  },
+  move: function (e, p) { if (start && pressed && (Math.abs(p.x - start.x) > 10 || Math.abs(p.y - start.y) > 10)) unpress(); },
+  up: function () { unpress(); start = null; }
+});
+mainEl.addEventListener('click', function (e) {
+  const t = e.target.closest('.tile'); if (!t) return;
+  if (lpFired) { lpFired = false; return; }
+  const d = byId(t.dataset.id); if (d) toggle(d);
+});
+mainEl.addEventListener('contextmenu', function (e) { const t = e.target.closest('.tile'); if (t) { e.preventDefault(); unpress(); lpFired = false; openSheet(t.dataset.id); } });
+$('#chips').addEventListener('click', function (e) { const c = e.target.closest('[data-cat]'); if (!c) return;
+  if (c.dataset.cat === 'muell') { S.calOpen = true; S.view = {k: 'all'}; store(); render(); renderCal(); $('#cal').scrollIntoView(); return; }
+  S.view = S.view.k === 'cat' && S.view.v === c.dataset.cat ? {k: 'all'} : {k: 'cat', v: c.dataset.cat}; store(); render(); });
+$('#rooms').addEventListener('click', function (e) { const c = e.target.closest('[data-room]'); if (!c) return;
+  S.view = c.dataset.room ? {k: 'room', v: c.dataset.room} : {k: 'all'}; store(); render(); });
+
+/* ---------- Detail-Sheet ---------- */
+let sheetDev = null, dragging = false, openedAt = 0;
+const sheet = $('#sheet'), scrim = $('#scrim');
+function openSheet(id) { sheetDev = id; openedAt = Date.now(); renderSheet(); sheet.classList.add('show'); scrim.classList.add('show'); }
+function closeSheet() { sheetDev = null; sheet.classList.remove('show'); scrim.classList.remove('show'); }
+// Nach langem Drücken landet der "Loslass-Klick" sonst auf dem Hintergrund und schließt sofort wieder
+scrim.addEventListener('click', function () { if (Date.now() - openedAt > 600) closeSheet(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSheet(); });
+function head(icon, title, sub, c) {
+  return '<div class="sh-head"><span class="ic" style="--c:' + c.c + ';--g:' + c.g + '">' + (icon.charAt(0) === '<' ? icon : svg(icon)) + '</span><div><b>' + esc(title) + '</b><small>' + esc(sub) + '</small></div>' +
+    '<button class="close" data-a="close" aria-label="Schließen">' + svg('x') + '</button></div>';
+}
+function pillHTML(val, label, fillStyle, icon) {
+  return '<div class="pill" id="pill" tabindex="0" role="slider" aria-label="' + label + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + val + '">' +
+    '<div class="fill" style="height:' + val + '%;' + (fillStyle || '') + '"></div>' + (icon ? '<div class="pi">' + svg(icon) + '</div>' : '') + '</div>';
+}
+function renderSheet() {
+  if (sheetDev === '__settings' || dragging) return;
+  if (sheetDev === '__weather') return renderWeatherSheet();
+  const d = byId(sheetDev); if (!d) { closeSheet(); return; }
+  let ctl = '';
+  if (d.type === 'light' && d.lvlCmd) {
+    const l = d.on ? def(d.level, 100) : 0;
+    ctl = '<div class="big-val" id="pv">' + l + ' %</div>' + pillHTML(l, 'Helligkeit', '', 'light') +
+      '<div class="row"><button class="btn' + (d.on ? ' pri' : '') + '" data-a="toggle">' + svg('switch') + (d.on ? 'Ausschalten' : 'Einschalten') + '</button></div>';
+  } else if (d.type === 'blind') {
+    const p = def(d.pos, 0);
+    ctl = '<div class="big-val" id="pv">' + p + ' %</div><div class="sub">geöffnet</div>' +
+      (d.posCmd ? pillHTML(p, 'Position', 'background:repeating-linear-gradient(#fff 0,#fff 14px,#e5e5ea 14px,#e5e5ea 16px)') : '') +
+      '<div class="row"><button class="btn" data-a="open">' + svg('up') + 'Auf</button>' + (d.sets.stop ? '<button class="btn" data-a="stop">' + svg('stop') + 'Stopp</button>' : '') +
+      '<button class="btn" data-a="close2">' + svg('down') + 'Zu</button></div>';
+  } else if (d.type === 'thermostat') {
+    ctl = '<div class="big-val">' + (d.target != null ? fmt(d.target) + '°' : '–') + '</div><div class="sub">Zieltemperatur</div>' +
+      '<div class="row"><button class="btn circ" data-a="tminus" aria-label="Kälter">−</button><button class="btn circ" data-a="tplus" aria-label="Wärmer">+</button></div>';
+  } else if (['light', 'switch', 'outlet', 'fan', 'media', 'lock', 'garage', 'scene'].indexOf(d.type) >= 0) {
+    const lbl = {lock: d.on ? 'Entriegeln' : 'Verriegeln', garage: d.on ? 'Schließen' : 'Öffnen', scene: 'Ausführen'}[d.type] || (d.on ? 'Ausschalten' : 'Einschalten');
+    ctl = '<div class="big-val">' + esc(statusText(d)) + '</div><div class="row"><button class="btn pri" data-a="toggle" style="min-width:200px">' + lbl + '</button></div>';
+  } else {
+    ctl = '<div class="big-val">' + esc(statusText(d)) + '</div>';
+  }
+  const kv = [];
+  if (d.temp != null) kv.push(['Temperatur', fmt(d.temp) + ' °C']);
+  if (d.hum != null) kv.push(['Luftfeuchtigkeit', fmt(d.hum, 0) + ' %']);
+  const bat = d.readings.battery || d.readings.batteryLevel || d.readings.batteryPercent;
+  if (bat) kv.push(['Batterie', bat.Value + (/^\d+$/.test(bat.Value) ? ' %' : '')]);
+  kv.push(['Status', d.st || '–']);
+  if (d.time) kv.push(['Letzte Änderung', d.time.slice(5, 16).replace(/(\d+)-(\d+) /, '$2.$1. ')]);
+  kv.push(['FHEM-Gerät', d.id + (d.fhemType ? ' (' + d.fhemType + ')' : '')]);
+  const info = '<div class="kv">' + kv.map(function (x) { return '<div><span>' + esc(x[0]) + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('') + '</div>' +
+    (mode === 'live' ? '<a class="link" href="' + esc(baseUrl()) + '?detail=' + encodeURIComponent(d.id) + '" target="_blank" rel="noopener">In FHEM öffnen</a>' : '');
+  sheet.innerHTML = head(iconOf(d), d.name, d.room + ' · ' + statusText(d), colOf(d.type)) + '<div class="sh-body"><div class="ctl">' + ctl + '</div><div class="info">' + info + '</div></div>';
+  const pill = $('#pill'); if (pill) bindPill(pill, d);
+}
+function bindPill(pill, d) {
+  const fill = pill.querySelector('.fill'), pv = $('#pv');
+  let val = +pill.getAttribute('aria-valuenow'), deb = null, active = false;
+  const show = function (v) { val = v; fill.style.height = v + '%'; pv.textContent = v + ' %'; pill.setAttribute('aria-valuenow', v); };
+  const commit = function () {
+    clearTimeout(deb);
+    if (d.type === 'light') {
+      if (val === 0) send(d, 'off', {on: false, level: 0});
+      else send(d, d.lvlCmd + ' ' + Math.round(val / 100 * d.lvlMax), {on: true, level: val});
+    } else send(d, d.posCmd + ' ' + (d.ov.invert ? 100 - val : val), {pos: val, on: val > 0});
+  };
+  const at = function (p) { const r = pill.getBoundingClientRect(); return clamp(Math.round((r.bottom - p.y) / r.height * 100), 0, 100); };
+  onDrag(pill, {
+    capture: true,
+    down: function (e, p) { active = dragging = true; pill.classList.add('dragging'); show(at(p)); },
+    move: function (e, p) { if (!active) return; show(at(p)); clearTimeout(deb); deb = setTimeout(commit, 350); },
+    up: function () { if (!active) return; active = dragging = false; pill.classList.remove('dragging'); commit(); }
+  });
+  pill.addEventListener('keydown', function (e) { const k = {ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5}[e.key]; if (!k) return; e.preventDefault(); show(clamp(val + k, 0, 100)); clearTimeout(deb); deb = setTimeout(commit, 400); });
+}
+sheet.addEventListener('click', function (e) {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a; if (a === 'close') return closeSheet();
+  if (sheetDev === '__settings') return settingsAction(a);
+  const d = byId(sheetDev); if (!d) return;
+  if (a === 'toggle') toggle(d);
+  if (a === 'open') send(d, setCmd(d, ['open', 'up'], 'on'), {pos: 100, on: true});
+  if (a === 'close2') send(d, setCmd(d, ['close', 'down'], 'off'), {pos: 0, on: false});
+  if (a === 'stop') send(d, 'stop');
+  if (a === 'tplus' || a === 'tminus') {
+    const t = clamp(Math.round((def(d.target, 20) + (a === 'tplus' ? d.tStep : -d.tStep)) * 10) / 10, d.tMin, d.tMax);
+    send(d, d.tgtCmd + ' ' + t.toFixed(1), {target: t, on: d.temp != null && t > d.temp + 0.2});
+  }
+});
+
+/* ---------- Einstellungen ---------- */
+$('#btnSet').innerHTML = svg('gear');
+$('#btnSet').addEventListener('click', openSettings);
+function openSettings() {
+  sheetDev = '__settings'; openedAt = Date.now();
+  const walls = {abend: 'Abendrot', morgen: 'Morgen', nacht: 'Nacht', wald: 'Wald'};
+  sheet.innerHTML = head('gear', 'Einstellungen', mode === 'live' ? 'Verbunden mit ' + baseUrl() : mode === 'demo' ? 'Demo-Modus' : 'Nicht verbunden', {c: '#8e8e93', g: '#fff'}) +
+    '<label class="f">FHEM-Adresse<input id="sFhem" value="' + esc(S.fhem) + '" placeholder="' + esc(baseUrl()) + '" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>' +
+    '<div class="hint">Leer lassen, wenn das Dashboard direkt über FHEMWEB läuft. Sonst z.B. http://192.168.1.20:8083/fhem</div>' +
+    '<label class="f">Geräte-Filter (devspec)<input id="sSpec" value="' + esc(S.devspec) + '" autocapitalize="off" autocorrect="off" spellcheck="false"></label>' +
+    '<label class="f">Aktualisierung<select id="sInt">' + [1000, 2500, 5000, 10000].map(function (v) { return '<option value="' + v + '"' + (v === S.interval ? ' selected' : '') + '>alle ' + (v / 1000).toLocaleString('de-DE') + ' s</option>'; }).join('') + '</select></label>' +
+    '<label class="f">Hintergrund<select id="sWall">' + Object.keys(walls).map(function (k) { return '<option value="' + k + '"' + (k === S.wall ? ' selected' : '') + '>' + walls[k] + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f">Wetter-Ort<input id="sOrt" value="' + esc(S.wName) + '" placeholder="z.B. Köln" autocomplete="off" autocorrect="off" spellcheck="false"></label>' +
+    '<div class="hint">Leer lassen = Standort aus FHEM (attr global latitude/longitude' + (WX.global ? ', gefunden' : ', nicht gesetzt') + ').</div>' +
+    '<label class="f">Kalender (FHEM-Geräte)<input id="sCals" value="' + esc(S.cals) + '" placeholder="automatisch: alle Calendar-Geräte" autocapitalize="off" autocorrect="off" spellcheck="false"></label>' +
+    '<div class="hint">Leer lassen = alle Kalender aus FHEM (TYPE=Calendar). Sonst Namen mit Komma, z.B. Muell,Familie</div>' +
+    '<label class="cb"><input type="checkbox" id="sLite"' + (S.lite ? ' checked' : '') + '> Sparmodus ohne Glas-Effekt (für iPad Air 1 / Raspberry Pi empfohlen)</label>' +
+    '<div class="row"><button class="btn" data-a="close">Abbrechen</button><button class="btn pri" data-a="save">Sichern</button></div>';
+  sheet.classList.add('show'); scrim.classList.add('show');
+}
+function settingsAction(a) {
+  if (a !== 'save') return;
+  const old = S.fhem + '|' + S.devspec, ort = $('#sOrt').value.trim(), cals = $('#sCals').value.trim();
+  if (cals !== S.cals) { S.cals = cals; setTimeout(loadCalendars, 300); }
+  if (ort !== S.wName) {
+    if (!ort) { S.wLat = S.wLon = null; S.wName = ''; setTimeout(loadWeather, 50); }
+    else geocode(ort);
+  }
+  S.fhem = $('#sFhem').value.trim(); S.devspec = $('#sSpec').value.trim() || CONFIG.devspec;
+  S.interval = +$('#sInt').value; S.wall = $('#sWall').value; S.lite = $('#sLite').checked;
+  store(); applyLook(); closeSheet();
+  if (old !== S.fhem + '|' + S.devspec || mode !== 'live') reconnect(); else poll();
+}
+$('#retry').addEventListener('click', reconnect);
+
+/* ---------- Wetter (Open-Meteo, kostenlos, ohne API-Schlüssel) ---------- */
+const WX = {data: null, name: '', err: '', global: null};
+function wKind(c, day) {
+  c = +c;
+  if (c === 0) return day ? 'sun' : 'moon';
+  if (c === 1 || c === 2) return day ? 'psun' : 'pmoon';
+  if (c === 3) return 'cloud';
+  if (c === 45 || c === 48) return 'fog';
+  if (c === 56 || c === 57 || c === 66 || c === 67) return 'sleet';
+  if (c === 65 || c === 82) return 'heavy';
+  if (c >= 80 && c <= 81) return day ? 'showers' : 'rain';
+  if ((c >= 51 && c <= 63)) return 'rain';
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
+  if (c >= 95) return 'storm';
+  return 'cloud';
+}
+const WTXT = {0: ['Sonnig', 'Klar'], 1: ['Überwiegend sonnig', 'Überwiegend klar'], 2: 'Teilweise bewölkt', 3: 'Bedeckt', 45: 'Nebel', 48: 'Reifnebel',
+  51: 'Leichter Nieselregen', 53: 'Nieselregen', 55: 'Starker Nieselregen', 56: 'Gefrierender Niesel', 57: 'Gefrierender Niesel',
+  61: 'Leichter Regen', 63: 'Regen', 65: 'Starker Regen', 66: 'Gefrierender Regen', 67: 'Gefrierender Regen',
+  71: 'Leichter Schneefall', 73: 'Schneefall', 75: 'Starker Schneefall', 77: 'Schneegriesel',
+  80: 'Leichte Regenschauer', 81: 'Regenschauer', 82: 'Heftige Regenschauer', 85: 'Schneeschauer', 86: 'Starke Schneeschauer',
+  95: 'Gewitter', 96: 'Gewitter mit Hagel', 99: 'Gewitter mit Hagel'};
+function wDesc(c, day) { const t = WTXT[+c]; return t == null ? '–' : (typeof t === 'string' ? t : t[day ? 0 : 1]); }
+const CLOUD = 'M19 50a9 9 0 0 1-1.2-17.9A14 14 0 0 1 45 29.5 10.3 10.3 0 0 1 45.5 50z';
+function wSvg(k) {
+  const sun = function (cx, cy, r) { let o = '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#ffd60a"/>';
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, c = Math.cos(a), s2 = Math.sin(a);
+      o += '<line x1="' + (cx + c * (r + 4.5)).toFixed(1) + '" y1="' + (cy + s2 * (r + 4.5)).toFixed(1) + '" x2="' + (cx + c * (r + 9)).toFixed(1) + '" y2="' + (cy + s2 * (r + 9)).toFixed(1) + '" stroke="#ffd60a" stroke-width="3.5" stroke-linecap="round"/>'; }
+    return o; };
+  const cloud = function (x, y, f) { return '<path transform="translate(' + x + ' ' + y + ')" d="' + CLOUD + '" fill="' + f + '"/>'; };
+  const moon = function (x, y, sc) { return '<path transform="translate(' + x + ' ' + y + ') scale(' + sc + ')" d="M30 8a22 22 0 1 0 22 30A17 17 0 0 1 30 8z" fill="#e5e5ea"/>'; };
+  const drops = function (n) { const xs = n === 4 ? [19, 28, 37, 46] : [23, 33, 43]; return '<path d="' + xs.map(function (x) { return 'M' + x + ' 50l-3 8'; }).join('') + '" stroke="#64d2ff" stroke-width="3.5" stroke-linecap="round" fill="none"/>'; };
+  const flakes = '<circle cx="22" cy="54" r="3" fill="#fff"/><circle cx="32" cy="59" r="3" fill="#fff"/><circle cx="42" cy="54" r="3" fill="#fff"/>';
+  const g = {
+    sun: sun(32, 32, 11),
+    moon: moon(2, 2, 1),
+    psun: sun(23, 22, 8) + cloud(5, 7, '#fff'),
+    pmoon: moon(4, 2, .62) + cloud(5, 7, '#f2f2f7'),
+    cloud: cloud(-6, -7, '#aeaeb2') + cloud(4, 3, '#f2f2f7'),
+    fog: cloud(0, -9, '#d1d1d6') + '<path d="M14 50h36M20 57h24" stroke="#d1d1d6" stroke-width="3.5" stroke-linecap="round"/>',
+    rain: cloud(0, -7, '#f2f2f7') + drops(3),
+    heavy: cloud(0, -7, '#c7c7cc') + drops(4),
+    showers: sun(22, 16, 7) + cloud(4, -4, '#fff') + drops(3),
+    snow: cloud(0, -7, '#f2f2f7') + flakes,
+    sleet: cloud(0, -7, '#f2f2f7') + '<path d="M23 50l-3 8M43 50l-3 8" stroke="#64d2ff" stroke-width="3.5" stroke-linecap="round"/><circle cx="32" cy="56" r="3" fill="#fff"/>',
+    storm: cloud(0, -8, '#c7c7cc') + '<path d="M35 41l-9 12h7l-4 10 12-14h-7l4-8z" fill="#ffd60a"/>',
+    none: cloud(0, 0, 'rgba(255,255,255,.35)')
+  };
+  return '<svg viewBox="0 0 64 64">' + (g[k] || g.cloud) + '</svg>';
+}
+const deg = function (v) { return v == null ? '–' : Math.round(v) + '°'; };
+function wCoords() {
+  if (S.wLat != null && S.wLon != null) return {lat: S.wLat, lon: S.wLon, name: S.wName};
+  return WX.global;
+}
+async function loadGlobalCoords() {
+  try {
+    const g = JSON.parse(await fhem.cmd('jsonlist2 global')).Results[0].Attributes || {};
+    const la = num(g.latitude), lo = num(g.longitude);
+    WX.global = la != null && lo != null ? {lat: la, lon: lo, name: 'Zuhause'} : null;
+  } catch (e) { WX.global = null; }
+}
+function timeout(p, ms) { return Promise.race([p, new Promise(function (res, rej) { setTimeout(function () { rej(new Error('Zeitüberschreitung')); }, ms); })]); }
+async function loadWeather() {
+  const c = wCoords();
+  if (!c) { if (mode === 'demo') setWeather(demoWeather(), 'Demo-Wetter', ''); else setWeather(null, '', 'noloc'); return; }
+  try {
+    const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + c.lat + '&longitude=' + c.lon +
+      '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m,precipitation' +
+      '&hourly=temperature_2m,weather_code,precipitation_probability,is_day' +
+      '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=6';
+    const r = await timeout(fetch(u), 12000);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    setWeather(await r.json(), c.name, '');
+  } catch (e) {
+    if (mode === 'demo') setWeather(demoWeather(), 'Demo-Wetter', '');
+    else setWeather(WX.data, WX.name, WX.data ? '' : 'Wetter nicht erreichbar');
+  }
+}
+function setWeather(data, name, err) { WX.data = data; WX.name = name; WX.err = err; renderWeather(); if (sheetDev === '__weather') renderWeatherSheet(); }
+function renderWeather() {
+  const el = $('#wx'), D = WX.data;
+  el.hidden = false;
+  if (!D) { el.innerHTML = '<span class="wi">' + wSvg('none') + '</span><span><b>–</b><small>' + (WX.err === 'noloc' ? 'Ort festlegen' : esc(WX.err)) + '</small></span>'; return; }
+  const c = D.current, d = D.daily;
+  el.innerHTML = '<span class="wi">' + wSvg(wKind(c.weather_code, c.is_day)) + '</span><span><b>' + deg(c.temperature_2m) + '</b><small>' +
+    esc(wDesc(c.weather_code, c.is_day)) + '<span class="hl"> · H ' + deg(d.temperature_2m_max[0]) + ' T ' + deg(d.temperature_2m_min[0]) + '</span></small></span>';
+}
+$('#wx').addEventListener('click', function () {
+  if (!WX.data) { if (WX.err === 'noloc') openSettings(); else loadWeather(); return; }
+  sheetDev = '__weather'; openedAt = Date.now(); renderWeatherSheet(); sheet.classList.add('show'); scrim.classList.add('show');
+});
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function renderWeatherSheet() {
+  const D = WX.data; if (!D) return closeSheet();
+  const c = D.current, d = D.daily, h = D.hourly, day = c.is_day;
+  let i0 = 0; const key = c.time.slice(0, 13);
+  for (let i = 0; i < h.time.length; i++) if (h.time[i].slice(0, 13) >= key) { i0 = i; break; }
+  let hours = '';
+  for (let i = i0; i < Math.min(i0 + 12, h.time.length); i++) {
+    const pp = h.precipitation_probability ? h.precipitation_probability[i] : null;
+    hours += '<div>' + (i === i0 ? 'Jetzt' : h.time[i].slice(11, 13) + ' Uhr') + '<span class="wi">' + wSvg(wKind(h.weather_code[i], h.is_day ? h.is_day[i] : 1)) + '</span>' +
+      '<span class="pp">' + (pp >= 20 ? pp + ' %' : '') + '</span><b>' + deg(h.temperature_2m[i]) + '</b></div>';
+  }
+  const lo = Math.min.apply(null, d.temperature_2m_min), hi = Math.max.apply(null, d.temperature_2m_max), span = Math.max(1, hi - lo);
+  const days = d.time.map(function (t, i) {
+    const p = t.split('-'), dt = new Date(+p[0], +p[1] - 1, +p[2]), pp = d.precipitation_probability_max ? d.precipitation_probability_max[i] : null;
+    const a = (d.temperature_2m_min[i] - lo) / span * 100, b = (d.temperature_2m_max[i] - lo) / span * 100;
+    return '<div class="day"><span class="dn">' + (i === 0 ? 'Heute' : WD[dt.getDay()]) + '</span><span class="wi">' + wSvg(wKind(d.weather_code[i], 1)) + '</span>' +
+      '<span class="pp">' + (pp >= 20 ? pp + ' %' : '') + '</span><span class="lo">' + deg(d.temperature_2m_min[i]) + '</span>' +
+      '<span class="bar"><i style="left:' + a.toFixed(1) + '%;width:' + Math.max(4, b - a).toFixed(1) + '%"></i></span><span class="hi">' + deg(d.temperature_2m_max[i]) + '</span></div>';
+  }).join('');
+  const kv = [['Gefühlt', deg(c.apparent_temperature)], ['Luftfeuchtigkeit', Math.round(c.relative_humidity_2m) + ' %'],
+    ['Wind', Math.round(c.wind_speed_10m) + ' km/h'], ['Niederschlag', fmt(c.precipitation) + ' mm'],
+    ['Sonnenaufgang', String(d.sunrise[0]).slice(11, 16) + ' Uhr'], ['Sonnenuntergang', String(d.sunset[0]).slice(11, 16) + ' Uhr']];
+  const ctl = '<div class="w-now"><div class="top"><span class="wi">' + wSvg(wKind(c.weather_code, day)) + '</span><span class="deg">' + deg(c.temperature_2m) + '</span></div>' +
+    '<p>' + esc(wDesc(c.weather_code, day)) + '</p><small>H: ' + deg(d.temperature_2m_max[0]) + '  T: ' + deg(d.temperature_2m_min[0]) + '</small></div><div class="hours">' + hours + '</div>';
+  const info = '<div class="days">' + days + '</div><div class="kv">' + kv.map(function (x) { return '<div><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('') + '</div>' +
+    '<div class="src">Wetterdaten: Open-Meteo.com' + (WX.name === 'Demo-Wetter' ? ' · Beispieldaten' : '') + '</div>';
+  sheet.innerHTML = head(wSvg(wKind(c.weather_code, day)), WX.name || 'Wetter', 'Stand ' + c.time.slice(11, 16) + ' Uhr', {c: 'rgba(255,255,255,.12)', g: '#fff'}) +
+    '<div class="sh-body"><div class="ctl">' + ctl + '</div><div class="info">' + info + '</div></div>';
+}
+function geocode(ort) {
+  timeout(fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=de&format=json&name=' + encodeURIComponent(ort)), 10000)
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      const g = j.results && j.results[0]; if (!g) throw new Error('nicht gefunden');
+      S.wLat = g.latitude; S.wLon = g.longitude; S.wName = g.name; store(); loadWeather(); toast('Wetter für ' + g.name + (g.admin1 ? ' (' + g.admin1 + ')' : ''));
+    })
+    .catch(function () { toast('Ort „' + ort + '“ nicht gefunden oder kein Internet'); });
+}
+function demoWeather() {
+  const now = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+  const iso = function (dt) { return dt.getFullYear() + '-' + p(dt.getMonth() + 1) + '-' + p(dt.getDate()) + 'T' + p(dt.getHours()) + ':00'; };
+  const hc = [61, 61, 3, 2, 2, 1, 0, 0, 1, 2, 3, 3], ht = [4.2, 4.4, 4.9, 5.6, 6.1, 5.8, 4.9, 3.8, 3.1, 2.6, 2.2, 1.9], hp = [80, 65, 40, 20, 10, 5, 0, 0, 5, 10, 20, 30];
+  const h = {time: [], temperature_2m: [], weather_code: [], precipitation_probability: [], is_day: []};
+  for (let i = 0; i < 12; i++) { const t = new Date(now.getTime() + i * 36e5); h.time.push(iso(t)); h.temperature_2m.push(ht[i]); h.weather_code.push(hc[i]); h.precipitation_probability.push(hp[i]); h.is_day.push(t.getHours() >= 8 && t.getHours() < 17 ? 1 : 0); }
+  const d = {time: [], weather_code: [61, 3, 0, 2, 71, 1], temperature_2m_max: [6.1, 5.2, 7.4, 8.0, 2.3, 4.1], temperature_2m_min: [1.2, 2.0, 0.4, -0.8, -2.5, -1.1],
+    precipitation_probability_max: [80, 30, 0, 10, 65, 15], sunrise: [], sunset: []};
+  for (let i = 0; i < 6; i++) { const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i); const s = iso(t).slice(0, 10); d.time.push(s); d.sunrise.push(s + 'T08:12'); d.sunset.push(s + 'T16:21'); }
+  return {current: {time: iso(now), temperature_2m: 4.2, apparent_temperature: 1.4, relative_humidity_2m: 84, weather_code: 61, is_day: 1, wind_speed_10m: 14, precipitation: 0.6}, hourly: h, daily: d};
+}
+
+/* ---------- Kalender (über FHEM-Modul Calendar) ---------- */
+const CAL = {events: [], names: [], err: '', loaded: false};
+const CALCOL = ['#ff453a', '#0a84ff', '#30d158', '#bf5af2', '#ff9f0a', '#64d2ff'];
+// Müll-Erkennung am Termintitel -> Farbe der Tonne
+const WASTE = [
+  {re: /gelb|wertstoff|verpackung|lvp/, c: '#ffd60a'},
+  {re: /papier|pappe|blaue|blau/, c: '#0a84ff'},
+  {re: /bio|braun|grünschnitt|gruenschnitt|kompost/, c: '#a2845e'},
+  {re: /glas/, c: '#30d158'},
+  {re: /sperr|schadstoff/, c: '#ff9f0a'},
+  {re: /rest|schwarz|grau|müll|muell|tonne|abfall|abfuhr/, c: '#aeaeb2'}
+];
+function wasteOf(sum) {
+  const t = String(sum).toLowerCase();
+  if (!/müll|muell|tonne|abfall|abfuhr|sack|wertstoff|papier|bio|glas|sperr|rest/.test(t)) return null;
+  for (let i = 0; i < WASTE.length; i++) if (WASTE[i].re.test(t)) return WASTE[i];
+  return null;
+}
+const dayStart = function (off) { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + off).getTime() / 1000; };
+const hm = function (t) { const d = new Date(t * 1000), p = function (n) { return (n < 10 ? '0' : '') + n; }; return p(d.getHours()) + ':' + p(d.getMinutes()); };
+function isAllDay(e) { const d = new Date(e.t1 * 1000), len = e.t2 - e.t1; return d.getHours() === 0 && d.getMinutes() === 0 && len >= 82800 && Math.abs(len / 86400 - Math.round(len / 86400)) < 0.05; }
+function dayLabel(off, short) {
+  if (off === 0) return 'Heute'; if (off === 1) return 'Morgen';
+  const d = new Date(dayStart(off) * 1000);
+  return short ? WD[d.getDay()] : d.toLocaleDateString('de-DE', {weekday: 'long', day: 'numeric', month: 'long'});
+}
+function offOf(t) { for (let i = 7; i >= -1; i--) if (t >= dayStart(i)) return i; return -2; }
+function nextWaste() {
+  const end = dayStart(2), now = dayStart(0);
+  for (let i = 0; i < CAL.events.length; i++) { const e = CAL.events[i], k = wasteOf(e.sum);
+    if (k && e.t1 < end && e.t2 > now) return {ev: e, k: k, when: offOf(Math.max(e.t1, now)) <= 0 ? 'Heute' : 'Morgen'}; }
+  return null;
+}
+async function loadCalendars() {
+  if (mode === 'demo') { CAL.events = demoEvents(); CAL.names = ['Familie', 'Abfall']; CAL.err = ''; CAL.loaded = true; renderCal(); render(); return; }
+  if (mode !== 'live') return;
+  try {
+    let names = S.cals ? S.cals.split(/[\s,]+/).filter(Boolean) : null;
+    if (!names) names = (JSON.parse(await fhem.cmd('jsonlist2 TYPE=Calendar')).Results || []).map(function (r) { return r.Name; });
+    const all = [];
+    for (let i = 0; i < names.length; i++) {
+      const txt = await fhem.cmd('get ' + names[i] + ' events format:custom="$t1|$t2|$L|$S" limit:from=-1d,to=+8d');
+      String(txt).split('\n').forEach(function (line) {
+        const m = line.match(/^\s*(\d+)\|(\d*)\|([^|]*)\|(.*)$/); if (!m) return;
+        all.push({t1: +m[1], t2: m[2] ? +m[2] : +m[1], loc: m[3].replace(/\\n/g, ' ').trim(), sum: m[4].replace(/\\n/g, ' ').trim(), ci: i, cal: names[i]});
+      });
+    }
+    all.sort(function (a, b) { return a.t1 - b.t1; });
+    CAL.events = all; CAL.names = names; CAL.err = names.length ? '' : 'nocal';
+  } catch (e) { CAL.err = 'Kalender konnte nicht aus FHEM geladen werden (' + e.message + ').'; }
+  CAL.loaded = true; renderCal(); render();
+}
+function marker(e) {
+  const k = wasteOf(e.sum);
+  return k ? '<span class="wb" style="background:' + k.c + '">' + svg('trash') + '</span>' : '<span class="mk" style="background:' + CALCOL[e.ci % CALCOL.length] + '"></span>';
+}
+function renderCal() {
+  const el = $('#cal');
+  if (!CAL.loaded || S.view.k !== 'all') { el.hidden = true; return; }
+  el.hidden = false; el.classList.toggle('open', !!S.calOpen);
+  const now = Date.now() / 1000, t0 = dayStart(0), t7 = dayStart(7);
+  const week = CAL.events.filter(function (e) { return e.t2 > t0 && e.t1 < t7; });
+  const today = new Date();
+  let h = '<button class="cal-h" data-a="caltoggle" aria-expanded="' + !!S.calOpen + '"><span class="cal-ic"><i>' + WD[today.getDay()] + '</i><b>' + today.getDate() + '</b></span>' +
+    '<span class="tx"><b>Termine</b><small>Nächste 7 Tage · ' + (week.length ? week.length + (week.length === 1 ? ' Termin' : ' Termine') : 'keine Termine') + '</small></span>' +
+    '<span class="chev">' + svg('down') + '</span></button>';
+  if (CAL.err === 'nocal') h += '<div class="cal-msg">In FHEM ist noch kein Kalender angelegt. Anleitung: README, Abschnitt „Kalender“.</div>';
+  else if (CAL.err) h += '<div class="cal-msg">' + esc(CAL.err) + '</div>';
+  // zugeklappt: die nächsten Termine als kleine Pillen
+  const up = week.filter(function (e) { return e.t2 > now; }).slice(0, 4);
+  h += '<div class="pv-list">' + up.map(function (e) {
+    const off = Math.max(0, offOf(e.t1));
+    return '<span class="pv">' + marker(e) + '<span class="d">' + dayLabel(off, true) + (isAllDay(e) ? '' : ' ' + hm(e.t1)) + '</span><span class="s">' + esc(e.sum) + '</span></span>';
+  }).join('') + '</div>';
+  // aufgeklappt: 7 Tage
+  let b = '';
+  for (let i = 0; i < 7; i++) {
+    const ds = dayStart(i), de = dayStart(i + 1);
+    const evs = week.filter(function (e) { return e.t1 < de && e.t2 > ds; });
+    b += '<div class="cday' + (i === 0 ? ' today' : '') + '"><h3>' + esc(i < 2 ? dayLabel(i) + ', ' + new Date(ds * 1000).toLocaleDateString('de-DE', {day: 'numeric', month: 'long'}) : dayLabel(i)) + '</h3>' +
+      (evs.length ? evs.map(function (e) {
+        const all = isAllDay(e) || (e.t1 < ds && e.t2 >= de);
+        return '<div class="ev' + (e.t2 < now ? ' past' : '') + '"><span class="tm">' + (all ? 'ganztägig' : hm(Math.max(e.t1, ds)) + (e.t2 - e.t1 > 0 && e.t2 <= de ? '<br>' + hm(e.t2) : '')) + '</span>' +
+          marker(e) + '<span class="et"><b>' + esc(e.sum) + '</b>' + (e.loc ? '<small>' + esc(e.loc) + '</small>' : '') + '</span></div>';
+      }).join('') : '<div class="none">Keine Termine</div>') + '</div>';
+  }
+  h += '<div class="cal-b">' + b + '</div>';
+  if (el._h !== h) { el.innerHTML = h; el._h = h; }
+}
+$('#cal').addEventListener('click', function (e) {
+  if (!e.target.closest('[data-a=caltoggle]')) return;
+  S.calOpen = !S.calOpen; store(); renderCal();
+});
+function demoEvents() {
+  const mk = function (off, hh, mm, dur, sum, loc, ci) {
+    const t1 = hh == null ? dayStart(off) : dayStart(off) + hh * 3600 + mm * 60;
+    return {t1: t1, t2: hh == null ? dayStart(off + 1) : t1 + dur * 60, sum: sum, loc: loc || '', ci: ci, cal: ''};
+  };
+  return [
+    mk(0, 18, 30, 90, 'Yoga', 'Sporthalle', 0), mk(1, null, 0, 0, 'Gelbe Tonne', '', 1), mk(1, 17, 0, 60, 'Fußballtraining', 'Sportplatz', 0),
+    mk(2, 10, 15, 45, 'Zahnarzt', '', 0), mk(3, null, 0, 0, 'Restmüll', '', 1), mk(4, null, 0, 0, 'Geburtstag Oma', '', 0),
+    mk(5, null, 0, 0, 'Papiertonne', '', 1), mk(5, 19, 0, 150, 'Kino', '', 0), mk(6, null, 0, 0, 'Biotonne', '', 1)
+  ].sort(function (a, b) { return a.t1 - b.t1; });
+}
+
+let tt = null;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(function () { t.classList.remove('show'); }, 2600); }
+
+/* ---------- Start ---------- */
+document.addEventListener('touchstart', function () {}, {passive: true});   // aktiviert :active auf iOS
+applyLook(); render(); tickClock(); setInterval(tickClock, 15000);
+setInterval(loadWeather, 15 * 60 * 1000);   // Wetter alle 15 Minuten
+setInterval(loadCalendars, 10 * 60 * 1000); // Kalender alle 10 Minuten
+if (params.has('demo') || (!/^https?:$/.test(location.protocol) && !S.fhem)) { startDemo(); loadWeather(); loadCalendars(); }
+else reconnect();
+}
+</script>
+</body>
+</html>
