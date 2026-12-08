@@ -9,6 +9,8 @@ Dein Pi: **192.168.178.71**, FHEM läuft auf Port **8083**.
 | Datei | Wohin auf dem Pi | Pflicht? |
 |---|---|---|
 | `index.html` | `/opt/fhem/www/homedash/index.html` | **ja**, das ist das ganze Dashboard |
+
+Der aktuelle Stand liegt immer im privaten GitHub-Repository **github.com/hemoride/Hemoride**.
 | `install.sh` | egal (z.B. `/home/pi/fhem-homedash/`) | nein, kopiert nur die index.html an die richtige Stelle |
 | `README.md`, `FAHRPLAN.md`, `INSTALLATION.md` | brauchen nicht auf den Pi | nein, nur Anleitungen |
 
@@ -68,6 +70,48 @@ ssh pi@192.168.178.71 "cd fhem-homedash && sudo bash install.sh"
    sudo chown -R fhem: /opt/fhem/www/homedash
    ```
 
+## Weg D: Direkt von GitHub (empfohlen für Updates)
+
+Das Projekt liegt im privaten Repository **github.com/hemoride/Hemoride**.
+Der Pi kann es sich dort selbst holen. Updates sind dann ein einziger Befehl.
+Weil das Repository privat ist, bekommt der Pi einmalig einen eigenen **Schlüssel nur zum Lesen** („Deploy Key“).
+
+**Einmalig einrichten** (im Terminal auf dem Pi, z.B. per SSH):
+
+```bash
+# 1. Schlüssel für den Pi erzeugen
+ssh-keygen -t ed25519 -f ~/.ssh/hemoride -N "" -C "raspberrypi-hemoride"
+cat ~/.ssh/hemoride.pub        # diese Zeile kopieren
+```
+
+2. Auf github.com: Repository **Hemoride** → **Settings** → **Deploy keys** → **Add deploy key**
+   → Titel „Raspberry Pi“, die kopierte Zeile einfügen, **„Allow write access“ NICHT anhaken** → **Add key**
+
+```bash
+# 3. Dem Pi sagen, welcher Schlüssel für GitHub gilt
+cat >> ~/.ssh/config <<'CFG'
+Host github-hemoride
+  HostName github.com
+  User git
+  IdentityFile ~/.ssh/hemoride
+CFG
+
+# 4. Projekt holen und installieren
+git clone git@github-hemoride:hemoride/Hemoride.git ~/Hemoride
+cd ~/Hemoride && sudo bash install.sh
+```
+
+(Bei der ersten Verbindung fragt SSH „Are you sure you want to continue connecting?“ → `yes` eingeben.
+Fehlt git: `sudo apt install git`)
+
+**Jedes Update danach:**
+
+```bash
+cd ~/Hemoride && git pull && sudo bash install.sh
+```
+
+Danach auf dem iPad neu laden (siehe „Später: neue Version einspielen“).
+
 ## Ohne install.sh: die gleichen Befehle von Hand
 
 Falls das Skript nicht läuft, reichen diese drei Befehle (die `index.html` liegt dabei im Home-Verzeichnis):
@@ -84,7 +128,8 @@ sudo chown -R fhem: /opt/fhem/www/homedash
 
 Bei jedem neuen Schritt aus dem Fahrplan bekommst du eine neue `index.html`. Dann einfach:
 
-1. Die neue `index.html` wie oben auf den Pi kopieren und dabei die alte überschreiben (`sudo cp …` von oben).
+1. Mit Weg D: `cd ~/Hemoride && git pull && sudo bash install.sh`.
+   Sonst die neue `index.html` wie oben auf den Pi kopieren und dabei die alte überschreiben (`sudo cp …` von oben).
 2. Auf dem iPad die Seite neu laden. Wenn das Dashboard als App auf dem Home-Bildschirm liegt: App ganz schließen (nach oben wischen) und neu öffnen.
 3. Wenn trotzdem noch die alte Version erscheint, hängt der Browser-Cache. Dann einmal mit
    `http://192.168.178.71:8083/fhem/homedash/index.html?v=2` öffnen (bei jedem Update eine andere Zahl).

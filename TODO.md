@@ -17,10 +17,7 @@ Details zu den großen Schritten: [FAHRPLAN.md](FAHRPLAN.md) · Installation: [I
       (README, Abschnitt 2c)
 - [ ] 👤 Screenshot der Ausgabe von `list genericDeviceType=.+` aus der FHEM-Befehlszeile schicken
 - [ ] 👤 Entscheiden: iPad an der Wand **quer** oder **hochkant**?
-- [ ] 👤 GitHub einrichten: auf github.com ein leeres, privates Repository `fhem-homedash` anlegen,
-      unter https://claude.ai/connect-github das GitHub-Konto verbinden und die Claude-App für dieses Repository freigeben,
-      dann Claude den Namen nennen (`Benutzername/fhem-homedash`)
-- [ ] 🤖 Projekt ins GitHub-Repository hochladen; danach Update auf dem Pi per `git pull` beschreiben
+- [ ] 👤 Optional: Pi direkt mit GitHub verbinden, damit Updates per `git pull` gehen (INSTALLATION.md, Weg D)
 
 ## 🤖 Danach (von Claude, sobald die Infos da sind)
 
@@ -58,6 +55,8 @@ Details zu den großen Schritten: [FAHRPLAN.md](FAHRPLAN.md) · Installation: [I
 - [x] Wetter mit Symbolen im iOS-Stil, Stunden- und 6-Tage-Vorhersage (Open-Meteo)
 - [x] Kalender-Karte „Termine – nächste 7 Tage“ mit Müll-Erkennung und Abfall-Chip
 - [x] Google- und Outlook-Kalender auf Müll-Termine geprüft: nichts gefunden → vermutlich iCloud
+
+- [x] GitHub eingerichtet: Projekt liegt in `hemoride/Hemoride` (privat), Anleitung für `git pull` auf dem Pi geschrieben
 
 ## 🚫 Verworfen
 
