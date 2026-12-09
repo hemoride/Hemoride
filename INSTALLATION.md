@@ -186,6 +186,51 @@ sudo chown -R fhem: /opt/fhem/www/homedash
 
 ---
 
+## Deinstallation
+
+Das Dashboard ändert an FHEM selbst nichts – es ist nur ein Ordner mit einer Datei. Je nachdem, wie gründlich:
+
+**1. Nur das Dashboard entfernen** (reicht in den meisten Fällen):
+
+```bash
+sudo rm -rf /opt/fhem/www/homedash
+```
+
+Danach ist `http://192.168.178.71:8083/fhem/homedash/index.html` weg. FHEM läuft unverändert weiter.
+
+**2. Zusätzlich die Projekt-Kopie auf dem Pi löschen** (nur bei Weg D):
+
+```bash
+rm -rf ~/Hemoride
+```
+
+**3. Zusätzlich den GitHub-Zugang des Pi entfernen** (nur bei Weg D):
+
+```bash
+rm -f ~/.ssh/hemoride ~/.ssh/hemoride.pub
+sed -i '/^Host github-hemoride$/,/IdentityFile ~\/.ssh\/hemoride$/d' ~/.ssh/config
+```
+
+Und auf GitHub: Repository **Hemoride** → **Settings** → **Deploy keys** → „Raspberry Pi“ → **Delete**.
+
+**4. Nur falls angelegt – Einstellungen in FHEM zurücknehmen** (in der FHEM-Befehlszeile, danach `save`):
+
+| Was | Befehl |
+|---|---|
+| Kalender-Gerät | `delete Muell` |
+| Standort fürs Wetter | `deleteattr global latitude` und `deleteattr global longitude` |
+| Attribut homeDash an Geräten | `deleteattr .* homeDash` |
+
+`genericDeviceType` würde ich **nicht** löschen, wenn du homebridge/Homekit nutzt – das braucht es auch.
+
+**5. Auf dem iPad:** Symbol „Zuhause“ auf dem Home-Bildschirm lange drücken → **Lesezeichen löschen** bzw. **App entfernen**.
+Die gespeicherten Einstellungen (Hintergrund, Wetter-Ort …) entfernst du über
+Einstellungen → Safari → Erweitert → Website-Daten → `192.168.178.71` löschen.
+
+**Wieder installieren** geht jederzeit mit Weg D (bzw. A–C) von oben.
+
+---
+
 ## Später: neue Version einspielen
 
 Bei jedem neuen Schritt aus dem Fahrplan bekommst du eine neue `index.html`. Dann einfach:
