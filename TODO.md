@@ -1,6 +1,6 @@
 # TODO – FHEM-Dashboard „Zuhause“
 
-Stand: 08.12.2026 · `[ ]` offen · `[x]` erledigt · 👤 = du · 🤖 = Claude
+Stand: 09.12.2026 · `[ ]` offen · `[x]` erledigt · 👤 = du · 🤖 = Claude
 Details zu den großen Schritten: [FAHRPLAN.md](FAHRPLAN.md) · Installation: [INSTALLATION.md](INSTALLATION.md)
 
 ---
@@ -19,13 +19,13 @@ Details zu den großen Schritten: [FAHRPLAN.md](FAHRPLAN.md) · Installation: [I
 - [ ] 👤 Entscheiden: iPad an der Wand **quer** oder **hochkant**?
 - [ ] 👤 **Deploy Key auf dem Pi einrichten**, damit Updates per `git pull` gehen
       (ausführliche Anleitung: INSTALLATION.md → „Weg D“)
-  - [ ] Schritt 0: per SSH auf den Pi verbinden (`ssh pi@192.168.178.71`)
-  - [ ] Schritt 1: git vorhanden? (`git --version`, sonst `sudo apt install -y git`)
-  - [ ] Schritt 2: Schlüssel erzeugen und die `.pub`-Zeile kopieren
-  - [ ] Schritt 3: bei GitHub → Hemoride → Settings → Deploy keys eintragen (ohne Schreibrecht)
-  - [ ] Schritt 4: `~/.ssh/config` ergänzen
-  - [ ] Schritt 5: Test `ssh -T github-hemoride` → „Hi hemoride/Hemoride!“
-  - [ ] Schritt 6: `git clone …` und `sudo bash install.sh`
+  - [x] Schritt 0: per SSH auf den Pi verbinden (`ssh pi@192.168.178.71`)
+  - [x] Schritt 1: git vorhanden? (`git --version`, sonst `sudo apt install -y git`)
+  - [x] Schritt 2: Schlüssel erzeugen und die `.pub`-Zeile kopieren
+  - [x] Schritt 3: bei GitHub → Hemoride → Settings → Deploy keys eintragen (ohne Schreibrecht)
+  - [x] Schritt 4: `~/.ssh/config` ergänzen
+  - [x] Schritt 5: Test `ssh -T github-hemoride` → „Hi hemoride/Hemoride!“
+  - [ ] Schritt 6: `git clone …` und `sudo bash install.sh` – Ergebnis noch nicht bestätigt (grüner Punkt im Dashboard?)
 
 ## 🤖 Danach (von Claude, sobald die Infos da sind)
 
@@ -65,6 +65,13 @@ Details zu den großen Schritten: [FAHRPLAN.md](FAHRPLAN.md) · Installation: [I
 - [x] Google- und Outlook-Kalender auf Müll-Termine geprüft: nichts gefunden → vermutlich iCloud
 
 - [x] GitHub eingerichtet: Projekt liegt in `hemoride/Hemoride` (privat), Anleitung für `git pull` auf dem Pi geschrieben
+
+- [x] Deploy Key auf dem Pi (Testsystem, Benutzer pi) eingerichtet, Verbindung zu GitHub getestet
+- [x] Anleitung zur Deinstallation (INSTALLATION.md)
+
+## ⏸️ Pausiert
+
+- Projekt ruht vorerst; Dashboard bleibt auf dem Pi liegen und wird später weitergeführt.
 
 ## 🚫 Verworfen
 
